@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FlowFind — Menstrual Hygiene Facility Finder</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23F58DB5%22><path d=%22M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z%22/></svg>" type="image/svg+xml">
   
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -32,944 +33,434 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- Leaflet CSS & JS for Interactive Map -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <!-- Mapbox GL JS & CSS -->
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.js"></script>
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <!-- App Stylesheet -->
+  <!-- FlowFind Stylesheet -->
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col antialiased selection:bg-[#F58DB5] selection:text-[#0F1F38]">
+<body class="bg-[#F8FAFC] text-slate-900 min-h-screen flex flex-col antialiased selection:bg-[#F58DB5] selection:text-[#0F1F38]">
 
-  <!-- Top Prototype Control Bar (Device Switcher & Live Context) -->
-  <aside aria-label="Prototype controls" class="bg-[#091322] text-slate-300 text-xs py-2 px-4 border-b border-slate-800 z-50">
-    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+  <!-- Top Global Header -->
+  <header class="bg-[#0F1F38] text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      
+      <!-- Brand Logo -->
+      <a href="#" class="flex items-center gap-2.5 shrink-0 group">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F58DB5] to-[#C94C7A] p-0.5 shadow-sm group-hover:scale-105 transition">
+          <div class="w-full h-full bg-[#0F1F38] rounded-[10px] flex items-center justify-center">
+            <svg class="w-5 h-5 text-[#F58DB5]" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+            </svg>
+          </div>
+        </div>
+        <div>
+          <div class="font-extrabold text-lg tracking-tight text-white flex items-center gap-1.5 font-['Plus_Jakarta_Sans']">
+            FlowFind
+            <span class="w-1.5 h-1.5 rounded-full bg-[#F58DB5]"></span>
+          </div>
+          <p class="text-[10px] text-slate-300 tracking-wider uppercase font-medium -mt-1">Menstrual Hygiene Finder</p>
+        </div>
+      </a>
+
+      <!-- Location Search Input Bar -->
+      <form id="location-search-form" class="flex-1 max-w-md hidden md:block">
+        <div class="relative">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </div>
+          <input type="text" id="location-search-input" 
+            placeholder="Search your location (e.g. Bhubaneswar, Patia, Khandagiri...)" 
+            class="w-full pl-9 pr-8 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#F58DB5] focus:bg-slate-800 transition" />
+          <button type="submit" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white">
+            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </form>
+
+      <!-- Primary Action Buttons -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        
+        <!-- Primary CTA: 📍 Use my current location -->
+        <button id="hero-use-location-btn" 
+          class="px-3.5 sm:px-4 py-2 rounded-xl bg-[#F58DB5] hover:bg-[#E7739F] text-[#0F1F38] font-bold text-xs shadow-sm hover:shadow transition flex items-center gap-1.5 shrink-0">
+          <i data-lucide="locate-fixed" class="w-4 h-4 text-[#0F1F38]"></i>
+          <span class="hidden sm:inline">Use my current location</span>
+          <span class="sm:hidden">My Location</span>
+        </button>
+
+        <!-- Add a Place Button -->
+        <button onclick="window.FlowFind.openAddPlaceModal()" 
+          class="px-3 sm:px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-medium text-xs transition flex items-center gap-1.5 shrink-0">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-[#F58DB5]"></i>
+          <span class="hidden sm:inline">Add a Place</span>
+        </button>
+
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Location Context & Radius Selector Bar -->
+  <div class="bg-white border-b border-slate-200 px-4 py-2.5 shadow-sm z-30">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      
+      <!-- Detected Location Text -->
       <div class="flex items-center gap-2">
-        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F58DB5]/20 text-[#F58DB5] border border-[#F58DB5]/30">
-          PROTOTYPE
-        </span>
-        <span class="text-slate-400 font-medium hidden sm:inline">FlowFind Interactive Civic Healthcare Concept</span>
-      </div>
-
-      <!-- Quick Screen Navigation & Viewport Toggle -->
-      <div class="flex items-center gap-3">
-        <div class="hidden md:flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-700/60 text-[11px]">
-          <button id="preview-mode-desktop" class="px-2.5 py-1 rounded-md bg-white text-slate-900 font-semibold transition">
-            Desktop View
-          </button>
-          <button id="preview-mode-mobile" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white font-medium transition">
-            Mobile Phone View
-          </button>
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+        <div id="detected-location-text" class="text-xs text-slate-600">
+          Your location detected: <strong class="text-[#0F1F38]">Bhubaneswar</strong>
         </div>
-
-        <div class="flex items-center gap-1">
-          <button onclick="window.FlowFind.navigateTo('help-now')" 
-            class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#F58DB5] to-[#E7739F] text-[#0F1F38] font-bold text-[11px] shadow-sm hover:brightness-105 transition flex items-center gap-1">
-            <i data-lucide="zap" class="w-3 h-3"></i>
-            Need Help Now?
-          </button>
+        <span class="text-slate-300">·</span>
+        <div id="search-results-count" class="text-xs font-semibold text-slate-800">
+          Loading nearby facilities...
         </div>
       </div>
+
+      <!-- Radius Selector: 1 km · 2 km · 5 km · 10 km (Default: 2 km) -->
+      <div class="flex items-center gap-1.5 text-xs text-slate-500">
+        <span class="font-medium text-[11px] text-slate-400">Radius:</span>
+        <div class="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+          <button data-radius="1" class="radius-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">1 km</button>
+          <button data-radius="2" class="radius-btn active px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#0F1F38] text-white transition">2 km</button>
+          <button data-radius="5" class="radius-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">5 km</button>
+          <button data-radius="10" class="radius-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">10 km</button>
+        </div>
+      </div>
+
     </div>
-  </aside>
-
-  <!-- Main Application Frame -->
-  <div id="app-viewport-wrapper" class="w-full flex-1 flex flex-col bg-[#F8FAFC] transition-all duration-300">
-
-    <!-- Global Header / Navigation -->
-    <header class="bg-[#0F1F38] text-white sticky top-0 z-40 shadow-md">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        
-        <!-- Brand Logo -->
-        <a href="#landing" data-nav="landing" class="flex items-center gap-2.5 group">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F58DB5] to-[#C94C7A] p-0.5 shadow-sm group-hover:scale-105 transition">
-            <div class="w-full h-full bg-[#0F1F38] rounded-[10px] flex items-center justify-center">
-              <svg class="w-5 h-5 text-[#F58DB5]" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
-              </svg>
-            </div>
-          </div>
-          <div>
-            <div class="font-extrabold text-lg tracking-tight text-white flex items-center gap-1.5 font-['Plus_Jakarta_Sans']">
-              FlowFind
-              <span class="w-1.5 h-1.5 rounded-full bg-[#F58DB5]"></span>
-            </div>
-            <p class="text-[10px] text-slate-300 tracking-wider uppercase font-medium -mt-1">Hygiene Finder</p>
-          </div>
-        </a>
-
-        <!-- Desktop Navigation Links -->
-        <nav class="hidden md:flex items-center space-x-1 lg:space-x-2">
-          <button data-nav="map" class="nav-link px-3.5 py-2 rounded-xl text-sm font-medium text-slate-200 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5">
-            <i data-lucide="map-pin" class="w-4 h-4"></i> Map
-          </button>
-          <button data-nav="add-place" class="nav-link px-3.5 py-2 rounded-xl text-sm font-medium text-slate-200 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5">
-            <i data-lucide="plus-circle" class="w-4 h-4"></i> Add a Place
-          </button>
-          <button data-nav="community" class="nav-link px-3.5 py-2 rounded-xl text-sm font-medium text-slate-200 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5">
-            <i data-lucide="users" class="w-4 h-4"></i> Community
-          </button>
-          <button data-nav="about" class="nav-link px-3.5 py-2 rounded-xl text-sm font-medium text-slate-200 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5">
-            <i data-lucide="info" class="w-4 h-4"></i> About
-          </button>
-        </nav>
-
-        <!-- Right Side: Emergency "I Need Help Now" Trigger & Mobile Hamburger -->
-        <div class="flex items-center gap-3">
-          <button data-nav="help-now" 
-            class="px-4 py-2 rounded-xl bg-[#F58DB5] hover:bg-[#E7739F] text-[#0F1F38] font-bold text-xs shadow-sm hover:shadow transition flex items-center gap-2">
-            <i data-lucide="heart-pulse" class="w-4 h-4"></i>
-            <span>I Need Help Now</span>
-          </button>
-
-          <!-- Mobile Hamburger Toggle -->
-          <button id="mobile-menu-toggle" class="md:hidden p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg">
-            <i data-lucide="menu" class="w-6 h-6"></i>
-          </button>
-        </div>
-
-      </div>
-
-      <!-- Mobile Dropdown Navigation -->
-      <div id="mobile-menu-dropdown" class="md:hidden hidden border-t border-slate-800 bg-[#0F1F38] px-4 py-3 space-y-1">
-        <button data-nav="landing" class="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2">
-          <i data-lucide="home" class="w-4 h-4"></i> Home
-        </button>
-        <button data-nav="map" class="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2">
-          <i data-lucide="map" class="w-4 h-4"></i> Facilities Map
-        </button>
-        <button data-nav="add-place" class="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2">
-          <i data-lucide="plus-circle" class="w-4 h-4"></i> Add a Place
-        </button>
-        <button data-nav="community" class="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2">
-          <i data-lucide="users" class="w-4 h-4"></i> Community / Profile
-        </button>
-        <button data-nav="about" class="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2">
-          <i data-lucide="info" class="w-4 h-4"></i> About Project
-        </button>
-      </div>
-    </header>
-
-    <!-- App Content Screens -->
-    <main class="flex-1 flex flex-col">
-
-      <!-- ========================================== -->
-      <!-- SCREEN 1: LANDING PAGE                     -->
-      <!-- ========================================== -->
-      <div id="screen-landing" class="screen-container flex-1">
-        
-        <!-- Hero Section -->
-        <section class="bg-gradient-to-b from-[#0F1F38] via-[#142642] to-[#1A3258] text-white pt-12 pb-20 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-          <!-- Background decorative elements -->
-          <div class="absolute -right-20 -top-20 w-96 h-96 rounded-full bg-[#F58DB5]/10 blur-3xl pointer-events-none"></div>
-          <div class="absolute -left-20 bottom-0 w-80 h-80 rounded-full bg-blue-500/10 blur-3xl pointer-events-none"></div>
-
-          <div class="max-w-4xl mx-auto text-center relative z-10">
-            
-            <!-- Civic Tag -->
-            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-pink-200 mb-6 backdrop-blur-sm">
-              <span class="w-2 h-2 rounded-full bg-[#F58DB5] animate-ping"></span>
-              Live Menstrual Hygiene Network · Verified by Real People
-            </div>
-
-            <!-- Hero Headline -->
-            <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white mb-6 leading-tight">
-              “Find a safe place.<br class="hidden sm:inline"/> Manage your period with confidence.”
-            </h1>
-
-            <!-- Supporting Text -->
-            <p class="text-base sm:text-xl text-slate-300 max-w-2xl mx-auto mb-10 leading-relaxed font-normal">
-              Discover nearby menstrual hygiene facilities with real-time information, verified by people like you.
-            </p>
-
-            <!-- Primary CTAs -->
-            <div class="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto">
-              <!-- Primary CTA: Use my current location -->
-              <button data-nav="map" id="hero-use-location-btn"
-                class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-[#F58DB5] hover:bg-[#E7739F] text-[#0F1F38] font-bold text-base shadow-lg shadow-pink-900/20 hover:shadow-xl hover:scale-[1.02] transition flex items-center justify-center gap-2.5">
-                <i data-lucide="locate-fixed" class="w-5 h-5 text-[#0F1F38]"></i>
-                Use my current location
-              </button>
-
-              <!-- Secondary CTA: Emergency Help -->
-              <button data-nav="help-now" 
-                class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-semibold text-base transition flex items-center justify-center gap-2 backdrop-blur-sm">
-                <i data-lucide="alert-circle" class="w-5 h-5 text-[#F58DB5]"></i>
-                I need help now
-              </button>
-            </div>
-
-            <!-- Secondary Navigation Quick Bar -->
-            <div class="mt-12 pt-8 border-t border-white/10 flex flex-wrap items-center justify-center gap-6 text-sm text-slate-300">
-              <button data-nav="map" class="hover:text-white transition flex items-center gap-1.5 font-medium">
-                <i data-lucide="compass" class="w-4 h-4 text-[#F58DB5]"></i> Map
-              </button>
-              <span class="text-white/20">·</span>
-              <button data-nav="add-place" class="hover:text-white transition flex items-center gap-1.5 font-medium">
-                <i data-lucide="plus" class="w-4 h-4 text-[#F58DB5]"></i> Add a Place
-              </button>
-              <span class="text-white/20">·</span>
-              <button data-nav="community" class="hover:text-white transition flex items-center gap-1.5 font-medium">
-                <i data-lucide="users" class="w-4 h-4 text-[#F58DB5]"></i> Community
-              </button>
-              <span class="text-white/20">·</span>
-              <button data-nav="about" class="hover:text-white transition flex items-center gap-1.5 font-medium">
-                <i data-lucide="help-circle" class="w-4 h-4 text-[#F58DB5]"></i> About
-              </button>
-            </div>
-
-          </div>
-        </section>
-
-        <!-- Feature Highlights Section -->
-        <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-10 relative z-20">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            
-            <!-- Feature 1: Pads availability -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition">
-              <div class="w-12 h-12 rounded-xl bg-[#FDF2F6] flex items-center justify-center text-[#C94C7A] mb-4">
-                <i data-lucide="package" class="w-6 h-6"></i>
-              </div>
-              <h3 class="font-bold text-base text-[#0F1F38] mb-1">Pads Availability</h3>
-              <p class="text-xs text-slate-600 leading-relaxed">
-                Know before you go: clear indicators whether pads are free, vending machines are functional, or supplies are stocked.
-              </p>
-            </div>
-
-            <!-- Feature 2: Safe & private spaces -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition">
-              <div class="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700 mb-4">
-                <i data-lucide="lock" class="w-6 h-6"></i>
-              </div>
-              <h3 class="font-bold text-base text-[#0F1F38] mb-1">Safe & Private Spaces</h3>
-              <p class="text-xs text-slate-600 leading-relaxed">
-                Verified individual cubicles with secure door locks, hooks, shelves, mirrors, and well-lit entryways.
-              </p>
-            </div>
-
-            <!-- Feature 3: Real-time verification -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition">
-              <div class="w-12 h-12 rounded-xl bg-teal-50 flex items-center justify-center text-teal-700 mb-4">
-                <i data-lucide="clock" class="w-6 h-6"></i>
-              </div>
-              <h3 class="font-bold text-base text-[#0F1F38] mb-1">Real-Time Verification</h3>
-              <p class="text-xs text-slate-600 leading-relaxed">
-                Time-stamped reports show recent stock and clean status, refreshed continuously by local users.
-              </p>
-            </div>
-
-            <!-- Feature 4: Community powered -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition">
-              <div class="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center text-purple-700 mb-4">
-                <i data-lucide="heart" class="w-6 h-6"></i>
-              </div>
-              <h3 class="font-bold text-base text-[#0F1F38] mb-1">Community Powered</h3>
-              <p class="text-xs text-slate-600 leading-relaxed">
-                Add points in your neighborhood, update supply levels, and ensure menstruators find safe spaces anywhere.
-              </p>
-            </div>
-
-          </div>
-        </section>
-
-        <!-- Live Activity Ticker & Quick Preview Section -->
-        <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-            
-            <!-- Left: Urgency Banner / Value Prop -->
-            <div class="lg:col-span-2 bg-[#0F1F38] rounded-3xl p-8 text-white relative overflow-hidden shadow-lg">
-              <div class="relative z-10">
-                <span class="text-xs font-bold uppercase tracking-wider text-[#F58DB5] mb-2 block">Rapid Assistance Mode</span>
-                <h3 class="text-2xl font-extrabold mb-3">“I need to manage my period right now”</h3>
-                <p class="text-slate-300 text-sm max-w-xl mb-6">
-                  Select whether you need pads, a changing space, clean water, or safe disposal — FlowFind finds the nearest matching verified location in seconds.
-                </p>
-                <div class="flex flex-wrap gap-3">
-                  <button data-nav="help-now" class="px-5 py-2.5 rounded-xl bg-[#F58DB5] text-[#0F1F38] font-bold text-xs hover:bg-[#E7739F] transition flex items-center gap-1.5">
-                    <i data-lucide="zap" class="w-4 h-4"></i> Open Urgent Filter
-                  </button>
-                  <button data-nav="map" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition">
-                    Browse All Facilities Map
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Right: Real-time Community Activity Feed -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
-              <div class="flex items-center justify-between mb-4">
-                <h4 class="font-bold text-sm text-[#0F1F38] flex items-center gap-2">
-                  <i data-lucide="activity" class="w-4 h-4 text-[#C94C7A]"></i>
-                  Recent Community Updates
-                </h4>
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-              </div>
-              <div id="landing-recent-activity" class="space-y-3">
-                <!-- Injected via JavaScript -->
-              </div>
-            </div>
-
-          </div>
-        </section>
-
-      </div>
-
-      <!-- ========================================== -->
-      <!-- SCREEN 2: NEARBY FACILITIES MAP            -->
-      <!-- ========================================== -->
-      <div id="screen-map" class="screen-container flex-1 flex flex-col hidden">
-        
-        <!-- Search & Filter Controls Header -->
-        <div class="bg-white border-b border-slate-200 px-4 py-3 sticky top-16 z-30 shadow-sm">
-          <div class="max-w-7xl mx-auto space-y-3">
-            
-            <!-- Top Search Bar -->
-            <div class="flex items-center gap-3">
-              <div class="relative flex-1">
-                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <i data-lucide="search" class="w-4 h-4"></i>
-                </div>
-                <input type="text" id="map-search-input" 
-                  placeholder="Search nearby places..." 
-                  class="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F1F38] focus:bg-white transition" />
-                <button onclick="document.getElementById('map-search-input').value=''; window.FlowFind.resetFilters();" 
-                  class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
-                  <i data-lucide="x" class="w-4 h-4"></i>
-                </button>
-              </div>
-
-              <!-- Quick Help Button -->
-              <button data-nav="help-now" 
-                class="hidden sm:flex items-center gap-1.5 px-4 py-2.5 bg-[#FDF2F6] hover:bg-[#FCE7F0] text-[#C94C7A] border border-[#F9A8C7] rounded-2xl text-xs font-bold transition shrink-0">
-                <i data-lucide="zap" class="w-4 h-4"></i>
-                <span>Need Help Now</span>
-              </button>
-            </div>
-
-            <!-- Filter Chips: All · Pads · Changing Space · Water · Disposal · Open Now -->
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none text-xs">
-              <span class="text-slate-400 font-medium pl-1 text-[11px] shrink-0">Filter by:</span>
-              
-              <button data-filter="all" class="filter-chip-btn px-3.5 py-1.5 rounded-full border border-[#0F1F38] bg-[#0F1F38] text-white font-semibold whitespace-nowrap transition">
-                All
-              </button>
-              <button data-filter="pads" class="filter-chip-btn px-3.5 py-1.5 rounded-full border border-slate-200 bg-white text-slate-700 hover:border-slate-300 font-medium whitespace-nowrap transition flex items-center gap-1">
-                <span>Pads</span>
-              </button>
-              <button data-filter="changing" class="filter-chip-btn px-3.5 py-1.5 rounded-full border border-slate-200 bg-white text-slate-700 hover:border-slate-300 font-medium whitespace-nowrap transition flex items-center gap-1">
-                <span>Changing Space</span>
-              </button>
-              <button data-filter="water" class="filter-chip-btn px-3.5 py-1.5 rounded-full border border-slate-200 bg-white text-slate-700 hover:border-slate-300 font-medium whitespace-nowrap transition flex items-center gap-1">
-                <span>Water</span>
-              </button>
-              <button data-filter="disposal" class="filter-chip-btn px-3.5 py-1.5 rounded-full border border-slate-200 bg-white text-slate-700 hover:border-slate-300 font-medium whitespace-nowrap transition flex items-center gap-1">
-                <span>Disposal</span>
-              </button>
-              <button data-filter="open-now" class="filter-chip-btn px-3.5 py-1.5 rounded-full border border-slate-200 bg-white text-slate-700 hover:border-slate-300 font-medium whitespace-nowrap transition flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                <span>Open Now</span>
-              </button>
-
-              <div class="ml-auto text-[11px] text-slate-500 font-medium pl-2 shrink-0" id="facilities-count-badge">
-                Loading places...
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        <!-- Split Map + List Layout -->
-        <div class="flex-1 flex flex-col lg:flex-row min-h-[500px]">
-          
-          <!-- Side Facilities List (scrollable) -->
-          <div class="w-full lg:w-[420px] xl:w-[460px] bg-[#F8FAFC] border-r border-slate-200 flex flex-col order-2 lg:order-1 max-h-[600px] lg:max-h-[calc(100vh-145px)] overflow-y-auto p-4 space-y-3" id="facilities-list-cards">
-            <!-- Facility Cards injected here by JS -->
-          </div>
-
-          <!-- Interactive Leaflet Map Container -->
-          <div class="flex-1 min-h-[350px] lg:min-h-[500px] relative order-1 lg:order-2">
-            <div id="leaflet-map" class="w-full h-full min-h-[350px]"></div>
-
-            <!-- Floating Map Floating Controls -->
-            <div class="absolute bottom-4 left-4 z-[400] flex flex-col gap-2">
-              <button onclick="if(state.map && state.userMarker) { state.map.setView([state.userLocation.lat, state.userLocation.lng], 16); state.userMarker.openPopup(); }" 
-                class="px-3.5 py-2 bg-white/95 hover:bg-white text-[#0F1F38] rounded-xl shadow-md border border-slate-200 text-xs font-bold flex items-center gap-1.5 backdrop-blur-sm transition">
-                <i data-lucide="crosshair" class="w-4 h-4 text-blue-600"></i>
-                Center on Me
-              </button>
-            </div>
-
-            <!-- Legend Overlay -->
-            <div class="absolute top-4 left-4 z-[400] bg-white/95 backdrop-blur-sm p-2.5 rounded-xl shadow-md border border-slate-200 text-[11px] text-slate-600 hidden sm:block">
-              <div class="flex items-center gap-2 mb-1">
-                <span class="w-3 h-3 rounded-full bg-[#0F1F38] border border-white"></span>
-                <span>Facility with Pads</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="w-3 h-3 rounded-full bg-blue-500 border border-white"></span>
-                <span>Your Location</span>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-      </div>
-
-      <!-- ========================================== -->
-      <!-- SCREEN 3: FACILITY DETAILS                 -->
-      <!-- ========================================== -->
-      <div id="screen-details" class="screen-container flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 hidden">
-        <div id="facility-details-content">
-          <!-- Injected via JS renderFacilityDetails() -->
-        </div>
-      </div>
-
-      <!-- ========================================== -->
-      <!-- SCREEN 4: "I NEED HELP NOW" EMERGENCY FLOW -->
-      <!-- ========================================== -->
-      <div id="screen-help-now" class="screen-container flex-1 max-w-2xl mx-auto w-full px-4 sm:px-6 py-10 hidden">
-        
-        <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-lg">
-          
-          <!-- Header with calming, urgent civic styling -->
-          <div class="flex items-center gap-3 mb-2">
-            <div class="w-10 h-10 rounded-2xl bg-[#FDF2F6] flex items-center justify-center text-[#C94C7A]">
-              <i data-lucide="heart-pulse" class="w-6 h-6"></i>
-            </div>
-            <div>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-[#C94C7A]">Urgent Hygiene Assistant</span>
-              <h2 class="text-2xl sm:text-3xl font-extrabold text-[#0F1F38] tracking-tight">I need help now</h2>
-            </div>
-          </div>
-
-          <p class="text-slate-600 text-sm mb-8 leading-relaxed">
-            Select what you need and we’ll find the best matching places nearby.
-          </p>
-
-          <!-- Selectable Need Options -->
-          <div class="space-y-3 mb-8">
-            
-            <!-- Option 1: Pads -->
-            <button data-need="pads" class="urgent-need-btn active-urgent w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-[#F58DB5] bg-slate-50/50 hover:bg-white transition flex items-center justify-between group">
-              <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl bg-pink-100 flex items-center justify-center text-[#C94C7A]">
-                  <i data-lucide="package" class="w-5 h-5"></i>
-                </div>
-                <div>
-                  <h4 class="font-bold text-base text-[#0F1F38]">Pads</h4>
-                  <p class="text-xs text-slate-500">Free or stocked menstrual pads / tampons</p>
-                </div>
-              </div>
-              <div class="check-indicator w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center text-white bg-[#0F1F38]">
-                <i data-lucide="check" class="w-3.5 h-3.5"></i>
-              </div>
-            </button>
-
-            <!-- Option 2: Changing Space -->
-            <button data-need="changing" class="urgent-need-btn active-urgent w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-[#F58DB5] bg-slate-50/50 hover:bg-white transition flex items-center justify-between group">
-              <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700">
-                  <i data-lucide="lock" class="w-5 h-5"></i>
-                </div>
-                <div>
-                  <h4 class="font-bold text-base text-[#0F1F38]">Changing space</h4>
-                  <p class="text-xs text-slate-500">Safe, private, lockable cubicle or room</p>
-                </div>
-              </div>
-              <div class="check-indicator w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center text-white bg-[#0F1F38]">
-                <i data-lucide="check" class="w-3.5 h-3.5"></i>
-              </div>
-            </button>
-
-            <!-- Option 3: Water -->
-            <button data-need="water" class="urgent-need-btn w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-[#F58DB5] bg-slate-50/50 hover:bg-white transition flex items-center justify-between group">
-              <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl bg-sky-100 flex items-center justify-center text-sky-700">
-                  <i data-lucide="droplet" class="w-5 h-5"></i>
-                </div>
-                <div>
-                  <h4 class="font-bold text-base text-[#0F1F38]">Water</h4>
-                  <p class="text-xs text-slate-500">Running tap water / bidet jet spray / sink</p>
-                </div>
-              </div>
-              <div class="check-indicator w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center text-slate-300">
-                <i data-lucide="check" class="w-3.5 h-3.5"></i>
-              </div>
-            </button>
-
-            <!-- Option 4: Disposal Bin -->
-            <button data-need="disposal" class="urgent-need-btn w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-[#F58DB5] bg-slate-50/50 hover:bg-white transition flex items-center justify-between group">
-              <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center text-purple-700">
-                  <i data-lucide="trash-2" class="w-5 h-5"></i>
-                </div>
-                <div>
-                  <h4 class="font-bold text-base text-[#0F1F38]">Disposal bin</h4>
-                  <p class="text-xs text-slate-500">Safe, clean sanitary waste receptacle</p>
-                </div>
-              </div>
-              <div class="check-indicator w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center text-slate-300">
-                <i data-lucide="check" class="w-3.5 h-3.5"></i>
-              </div>
-            </button>
-
-          </div>
-
-          <!-- CTA: Find matching places -->
-          <button id="urgent-find-matching-btn" 
-            class="w-full py-4 px-6 rounded-2xl bg-[#0F1F38] hover:bg-[#1A3258] text-white font-extrabold text-base shadow-lg shadow-slate-900/20 hover:shadow-xl transition flex items-center justify-center gap-2">
-            <span>Find matching places</span>
-            <i data-lucide="arrow-right" class="w-5 h-5 text-[#F58DB5]"></i>
-          </button>
-
-          <p class="text-center text-xs text-slate-400 mt-4">
-            FlowFind respects your privacy. No personal data or health history is stored.
-          </p>
-
-        </div>
-
-      </div>
-
-      <!-- ========================================== -->
-      <!-- SCREEN 5: ADD A MENSTRUAL HYGIENE POINT    -->
-      <!-- ========================================== -->
-      <div id="screen-add-place" class="screen-container flex-1 max-w-2xl mx-auto w-full px-4 sm:px-6 py-10 hidden">
-        
-        <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
-          
-          <div class="mb-6">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-[#C94C7A]">Civic Contribution</span>
-            <h2 class="text-2xl font-extrabold text-[#0F1F38] tracking-tight">Add a Menstrual Hygiene Point</h2>
-            <p class="text-xs text-slate-500 mt-1">Help build safe and accessible hygiene infrastructure in your community.</p>
-          </div>
-
-          <form id="add-facility-form" class="space-y-5">
-            
-            <!-- Field 1: Place name -->
-            <div>
-              <label for="add-place-name-input" class="block text-xs font-bold text-[#0F1F38] mb-1.5">
-                Place Name <span class="text-rose-500">*</span>
-              </label>
-              <input type="text" id="add-place-name-input" required 
-                placeholder="e.g. City Central Library – 2nd Floor Restroom" 
-                class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0F1F38] focus:bg-white" />
-            </div>
-
-            <!-- Field: Category -->
-            <div>
-              <label for="add-place-category" class="block text-xs font-bold text-[#0F1F38] mb-1.5">Category</label>
-              <select id="add-place-category" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0F1F38]">
-                <option value="Transit Hub">Transit Station / Metro</option>
-                <option value="Public Civic Building">Public Library / Civic Center</option>
-                <option value="Healthcare & Clinic">Community Clinic / Health Center</option>
-                <option value="Shopping & Dining">Mall / Shopping Arcade</option>
-                <option value="Campus & Public">University / College Campus</option>
-                <option value="Public Park">Public Park / Outdoor Pavilion</option>
-                <option value="Community Cafe">Cafe / Coworking Space</option>
-              </select>
-            </div>
-
-            <!-- Field 2: Location & Use current location button -->
-            <div>
-              <div class="flex items-center justify-between mb-1.5">
-                <label for="add-place-location-input" class="text-xs font-bold text-[#0F1F38]">
-                  Location / Address <span class="text-rose-500">*</span>
-                </label>
-                <button type="button" id="add-use-current-location-btn" 
-                  class="text-[11px] font-bold text-[#C94C7A] hover:underline flex items-center gap-1">
-                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
-                  Use current location
-                </button>
-              </div>
-              <input type="text" id="add-place-location-input" required 
-                placeholder="Street address, floor, or landmark" 
-                class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0F1F38] focus:bg-white" />
-            </div>
-
-            <!-- Available facilities checkboxes -->
-            <div>
-              <label class="block text-xs font-bold text-[#0F1F38] mb-2">Available Facilities</label>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                
-                <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white cursor-pointer transition">
-                  <input type="checkbox" id="facility-check-pads" class="w-4 h-4 rounded text-[#0F1F38] focus:ring-[#0F1F38]" checked />
-                  <span class="font-semibold text-slate-800">Pads</span>
-                </label>
-
-                <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white cursor-pointer transition">
-                  <input type="checkbox" id="facility-check-changing" class="w-4 h-4 rounded text-[#0F1F38] focus:ring-[#0F1F38]" checked />
-                  <span class="font-semibold text-slate-800">Changing space</span>
-                </label>
-
-                <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white cursor-pointer transition">
-                  <input type="checkbox" id="facility-check-water" class="w-4 h-4 rounded text-[#0F1F38] focus:ring-[#0F1F38]" checked />
-                  <span class="font-semibold text-slate-800">Water</span>
-                </label>
-
-                <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white cursor-pointer transition">
-                  <input type="checkbox" id="facility-check-disposal" class="w-4 h-4 rounded text-[#0F1F38] focus:ring-[#0F1F38]" checked />
-                  <span class="font-semibold text-slate-800">Disposal bin</span>
-                </label>
-
-                <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white cursor-pointer transition sm:col-span-2">
-                  <input type="checkbox" id="facility-check-handwash" class="w-4 h-4 rounded text-[#0F1F38] focus:ring-[#0F1F38]" checked />
-                  <span class="font-semibold text-slate-800">Handwash</span>
-                </label>
-
-              </div>
-            </div>
-
-            <!-- Field: Pads Free / Paid / Unknown -->
-            <div>
-              <label class="block text-xs font-bold text-[#0F1F38] mb-2">Pads Pricing & Distribution</label>
-              <div class="grid grid-cols-3 gap-2 text-xs">
-                <label class="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
-                  <input type="radio" name="pads-pricing" value="Free" checked class="text-[#0F1F38] focus:ring-[#0F1F38]" />
-                  <span class="font-semibold text-slate-800">Free</span>
-                </label>
-                <label class="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
-                  <input type="radio" name="pads-pricing" value="Paid" class="text-[#0F1F38] focus:ring-[#0F1F38]" />
-                  <span class="font-semibold text-slate-800">Paid / Coin</span>
-                </label>
-                <label class="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
-                  <input type="radio" name="pads-pricing" value="Unknown" class="text-[#0F1F38] focus:ring-[#0F1F38]" />
-                  <span class="font-semibold text-slate-800">Unknown</span>
-                </label>
-              </div>
-            </div>
-
-            <!-- Field: Opening hours -->
-            <div>
-              <label for="add-place-hours" class="block text-xs font-bold text-[#0F1F38] mb-1.5">Opening Hours</label>
-              <input type="text" id="add-place-hours" placeholder="e.g. Open 24 Hours, or 8:00 AM – 9:00 PM" 
-                class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0F1F38]" />
-            </div>
-
-            <!-- Field: Access & Notes -->
-            <div>
-              <label for="add-place-notes" class="block text-xs font-bold text-[#0F1F38] mb-1.5">Accessibility & Entry Notes (Optional)</label>
-              <textarea id="add-place-notes" rows="2" placeholder="e.g. Wheelchair ramp available, ask key at info desk..."
-                class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0F1F38]"></textarea>
-            </div>
-
-            <!-- Verification Notice banner -->
-            <div class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-xs text-amber-900 flex items-center gap-3">
-              <i data-lucide="shield-alert" class="w-5 h-5 text-amber-600 shrink-0"></i>
-              <span>This place will be visible after community verification.</span>
-            </div>
-
-            <!-- Submit CTA -->
-            <button type="submit" 
-              class="w-full py-3.5 px-6 rounded-2xl bg-[#0F1F38] hover:bg-[#1A3258] text-white font-bold text-sm shadow transition flex items-center justify-center gap-2">
-              <i data-lucide="check" class="w-4 h-4 text-[#F58DB5]"></i>
-              Submit Facility
-            </button>
-
-          </form>
-
-        </div>
-
-      </div>
-
-      <!-- ========================================== -->
-      <!-- SCREEN 6: COMMUNITY / PROFILE              -->
-      <!-- ========================================== -->
-      <div id="screen-community" class="screen-container flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 hidden">
-        
-        <!-- Contributor Header Card -->
-        <div class="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-sm mb-6">
-          <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
-            <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#0F1F38] to-[#1A3258] p-1 shadow-md shrink-0">
-              <div class="w-full h-full rounded-xl bg-[#FDF2F6] flex items-center justify-center text-[#C94C7A] font-bold text-2xl">
-                SP
-              </div>
-            </div>
-            
-            <div class="flex-1">
-              <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
-                <h2 class="text-xl font-extrabold text-[#0F1F38]">Samira Patel</h2>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-[#C94C7A]">
-                  Civic Guardian · Level 2
-                </span>
-              </div>
-              <p class="text-xs text-slate-500 mb-4">Contributing safe hygiene coordinates since 2026</p>
-
-              <!-- Small community message: “Small contributions create safer spaces for everyone.” -->
-              <div class="p-3 bg-[#FDF2F6] rounded-xl border border-[#F9A8C7]/50 text-xs text-[#0F1F38] flex items-center gap-2 max-w-lg">
-                <i data-lucide="heart" class="w-4 h-4 text-[#C94C7A] shrink-0"></i>
-                <span class="font-medium">“Small contributions create safer spaces for everyone.”</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Contributor Stats Row -->
-          <div class="grid grid-cols-3 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-100 text-center">
-            
-            <div class="p-3 sm:p-4 rounded-2xl bg-slate-50 border border-slate-100">
-              <div class="text-xl sm:text-2xl font-extrabold text-[#0F1F38]" id="profile-stat-verified">14</div>
-              <div class="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5">Places verified</div>
-            </div>
-
-            <div class="p-3 sm:p-4 rounded-2xl bg-slate-50 border border-slate-100">
-              <div class="text-xl sm:text-2xl font-extrabold text-[#0F1F38]" id="profile-stat-added">3</div>
-              <div class="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5">Places added</div>
-            </div>
-
-            <div class="p-3 sm:p-4 rounded-2xl bg-slate-50 border border-slate-100">
-              <div class="text-xl sm:text-2xl font-extrabold text-[#0F1F38]" id="profile-stat-votes">48</div>
-              <div class="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5">Helpful votes</div>
-            </div>
-
-          </div>
-        </div>
-
-        <!-- Sections: My Contributions & Saved Places -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          
-          <!-- Section 1: My Contributions -->
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="font-bold text-base text-[#0F1F38] flex items-center gap-2">
-                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i>
-                My Contributions
-              </h3>
-              <button data-nav="add-place" class="text-xs font-bold text-[#C94C7A] hover:underline flex items-center gap-1">
-                + Add New Place
-              </button>
-            </div>
-            <div id="profile-contributions-list" class="space-y-2.5">
-              <!-- Injected by JS -->
-            </div>
-          </div>
-
-          <!-- Section 2: Saved Places -->
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="font-bold text-base text-[#0F1F38] flex items-center gap-2">
-                <i data-lucide="bookmark" class="w-4 h-4 text-[#C94C7A]"></i>
-                Saved Places
-              </h3>
-              <span class="text-xs text-slate-400">Quick Access</span>
-            </div>
-            <div id="profile-saved-list" class="space-y-2.5">
-              <!-- Injected by JS -->
-            </div>
-          </div>
-
-        </div>
-
-        <!-- Section 3: Verification Guidelines -->
-        <div class="mt-8 bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
-          <h3 class="font-bold text-base text-[#0F1F38] mb-3 flex items-center gap-2">
-            <i data-lucide="shield" class="w-4 h-4 text-[#0F1F38]"></i>
-            Verification Guidelines & Safe Hygiene Standards
-          </h3>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600">
-            <div class="p-3 bg-slate-50 rounded-xl">
-              <strong class="text-slate-900 block mb-1">1. Respect Privacy & Safety</strong>
-              Ensure the space provides a functional lock and is in a secure, well-lit area.
-            </div>
-            <div class="p-3 bg-slate-50 rounded-xl">
-              <strong class="text-slate-900 block mb-1">2. Verify Dispenser Stock</strong>
-              Only mark pads as available if there are active supplies or a reliable free station.
-            </div>
-            <div class="p-3 bg-slate-50 rounded-xl">
-              <strong class="text-slate-900 block mb-1">3. Report Rapid Changes</strong>
-              If a facility runs out of water or soap, report it so others are informed immediately.
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- ========================================== -->
-      <!-- SCREEN: ABOUT & CIVIC MISSION              -->
-      <!-- ========================================== -->
-      <div id="screen-about" class="screen-container flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 py-10 hidden">
-        <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-sm">
-          <div class="w-12 h-12 rounded-2xl bg-[#0F1F38] flex items-center justify-center text-[#F58DB5] mb-4">
-            <i data-lucide="info" class="w-6 h-6"></i>
-          </div>
-          <h2 class="text-2xl font-extrabold text-[#0F1F38] tracking-tight mb-2">About FlowFind</h2>
-          <p class="text-sm font-semibold text-[#C94C7A] mb-6">Period equity through real-time civic infrastructure</p>
-
-          <div class="space-y-4 text-sm text-slate-600 leading-relaxed">
-            <p>
-              Millions of people experience period anxiety in transit, public spaces, and urban centers every day. 
-              Finding a clean, secure space with free menstrual products, running water, and proper disposal should never be a mystery.
-            </p>
-            <p>
-              <strong>FlowFind</strong> combines crowdsourced community reports with verified civic data to ensure no one is left without dignity or supplies outside home.
-            </p>
-          </div>
-
-          <div class="mt-8 pt-6 border-t border-slate-100 flex flex-wrap gap-4">
-            <button data-nav="map" class="px-5 py-2.5 bg-[#0F1F38] text-white text-xs font-bold rounded-xl hover:bg-[#1A3258]">
-              Explore Map
-            </button>
-            <button data-nav="add-place" class="px-5 py-2.5 bg-[#FDF2F6] text-[#C94C7A] border border-[#F9A8C7] text-xs font-bold rounded-xl hover:bg-[#FCE7F0]">
-              Contribute a Facility
-            </button>
-          </div>
-        </div>
-      </div>
-
-    </main>
-
-    <!-- Global Footer -->
-    <footer class="bg-white border-t border-slate-200 py-6 px-4 text-center text-xs text-slate-500">
-      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
-          <span class="font-bold text-[#0F1F38]">FlowFind</span>
-          <span>— Menstrual Hygiene Facility Finder</span>
-        </div>
-        <div class="text-slate-400">
-          Prototype & Demo Data · Built for dignity & period equity
-        </div>
-      </div>
-    </footer>
-
   </div>
 
-  <!-- ========================================== -->
-  <!-- MODAL 1: GET DIRECTIONS                    -->
-  <!-- ========================================== -->
-  <div id="directions-modal" class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-fade-in relative max-h-[90vh] overflow-y-auto">
+  <!-- Main Viewport: Map with Floating In-Map Filter + Nearby Cards List -->
+  <main class="flex-1 flex flex-col lg:flex-row relative min-h-[calc(100vh-112px)] overflow-hidden">
+    
+    <!-- LEFT: Nearby Facilities List Drawer -->
+    <section class="w-full lg:w-[420px] xl:w-[460px] bg-[#F8FAFC] border-r border-slate-200 flex flex-col order-2 lg:order-1 max-h-[500px] lg:max-h-[calc(100vh-112px)] overflow-y-auto p-4 z-20">
       
-      <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
-        <div>
-          <span class="text-[10px] font-bold uppercase tracking-wider text-[#C94C7A] bg-pink-50 px-2 py-0.5 rounded-full">
-            Walking Route
-          </span>
-          <h3 class="font-extrabold text-lg text-[#0F1F38] mt-1" id="directions-facility-name">Facility Name</h3>
-          <p class="text-xs text-slate-500" id="directions-facility-address">Address details</p>
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-bold text-sm text-[#0F1F38] flex items-center gap-1.5" id="search-area-label">
+          Nearby Menstrual Hygiene Points
+        </h2>
+        <span class="text-[11px] text-slate-500">Sorted by distance</span>
+      </div>
+
+      <!-- Facility Cards Render Container -->
+      <div id="facility-cards-container" class="space-y-3">
+        <!-- Rendered dynamically by app.js -->
+      </div>
+
+    </section>
+
+    <!-- RIGHT: Mapbox GL Interactive Map Container -->
+    <section class="flex-1 relative order-1 lg:order-2 min-h-[380px] lg:min-h-full">
+      
+      <!-- Map Canvas -->
+      <div id="mapbox-map"></div>
+
+      <!-- ======================================================== -->
+      <!-- FLOATING "WHAT DO YOU NEED RIGHT NOW?" FILTER CARD       -->
+      <!-- Directly inside the map interface (No separate page)      -->
+      <!-- ======================================================== -->
+      <div class="floating-needs-filter absolute top-4 left-4 right-4 sm:left-6 sm:right-auto sm:max-w-xl z-20 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-xl">
+        
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-[#C94C7A]"></span>
+            <h3 class="font-extrabold text-xs text-[#0F1F38] tracking-tight">What do you need right now?</h3>
+          </div>
+          <button id="clear-needs-btn" class="text-[11px] text-slate-400 hover:text-rose-600 transition font-medium">
+            Clear filters
+          </button>
         </div>
-        <button onclick="window.FlowFind.closeDirections()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
+
+        <!-- Selectable Requirement Chips: Multi-select support with AND filtering -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          
+          <!-- 🩸 Pad -->
+          <button data-need="pads" class="need-chip-btn px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+            <span class="chip-icon-box w-5 h-5 rounded-md bg-pink-100 flex items-center justify-center text-xs">🩸</span>
+            <span>Pad</span>
+          </button>
+
+          <!-- 🚻 Changing Space -->
+          <button data-need="changing" class="need-chip-btn px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+            <span class="chip-icon-box w-5 h-5 rounded-md bg-purple-100 flex items-center justify-center text-xs">🚻</span>
+            <span>Changing Space</span>
+          </button>
+
+          <!-- 💧 Water -->
+          <button data-need="water" class="need-chip-btn px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+            <span class="chip-icon-box w-5 h-5 rounded-md bg-blue-100 flex items-center justify-center text-xs">💧</span>
+            <span>Water</span>
+          </button>
+
+          <!-- 🗑️ Disposal -->
+          <button data-need="disposal" class="need-chip-btn px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+            <span class="chip-icon-box w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center text-xs">🗑️</span>
+            <span>Disposal</span>
+          </button>
+
+          <!-- 🧼 Handwash -->
+          <button data-need="handwash" class="need-chip-btn px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+            <span class="chip-icon-box w-5 h-5 rounded-md bg-teal-100 flex items-center justify-center text-xs">🧼</span>
+            <span>Handwash</span>
+          </button>
+
+        </div>
+
+      </div>
+
+      <!-- Map Control Overlays (Zoom In/Out & Recenter) -->
+      <div class="absolute bottom-6 right-4 z-20 flex flex-col gap-2">
+        <button id="map-recenter-btn" title="Recenter on me" 
+          class="w-10 h-10 rounded-xl bg-white hover:bg-slate-50 text-[#0F1F38] shadow-lg border border-slate-200 flex items-center justify-center transition">
+          <i data-lucide="crosshair" class="w-5 h-5 text-blue-600"></i>
+        </button>
+        <button id="map-zoom-in-btn" title="Zoom in" 
+          class="w-10 h-10 rounded-xl bg-white hover:bg-slate-50 text-[#0F1F38] shadow-lg border border-slate-200 flex items-center justify-center font-bold text-lg transition">
+          +
+        </button>
+        <button id="map-zoom-out-btn" title="Zoom out" 
+          class="w-10 h-10 rounded-xl bg-white hover:bg-slate-50 text-[#0F1F38] shadow-lg border border-slate-200 flex items-center justify-center font-bold text-lg transition">
+          −
         </button>
       </div>
 
-      <!-- ETA Summary Card -->
-      <div class="my-4 p-4 rounded-2xl bg-[#0F1F38] text-white flex items-center justify-between">
+      <!-- Map Legend (Bottom Left) -->
+      <div class="absolute bottom-6 left-4 z-20 bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl border border-slate-200 shadow-md text-[11px] text-slate-700 hidden sm:block">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-[#F58DB5] text-[#0F1F38] flex items-center justify-center font-bold">
-            <i data-lucide="navigation" class="w-5 h-5"></i>
-          </div>
-          <div>
-            <div class="text-xs text-slate-300">Estimated Walking Time</div>
-            <div class="text-base font-bold text-white" id="directions-summary-meta">~4 min walk (350m)</div>
-          </div>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#C94C7A]"></span> Pads</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#8B5CF6]"></span> Changing</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#0284C7]"></span> Water</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#10B981]"></span> Disposal</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#2563EB]"></span> You</span>
         </div>
       </div>
 
-      <!-- Step-by-step guidance list -->
-      <div class="mb-6">
-        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Turn-by-turn guidance</h4>
-        <div id="directions-steps-list" class="space-y-1">
-          <!-- Injected via JS -->
-        </div>
+    </section>
+
+  </main>
+
+  <!-- ======================================================== -->
+  <!-- MODAL: LOCATION ACCESS IS OFF (ERROR RESILIENCE)         -->
+  <!-- ======================================================== -->
+  <div id="location-error-modal" class="fixed inset-0 z-50 bg-[#0F1F38]/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-fade-in relative text-center">
+      
+      <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4 border border-amber-200">
+        <i data-lucide="map-pin-off" class="w-7 h-7"></i>
       </div>
 
-      <div class="flex gap-2">
-        <button onclick="window.FlowFind.closeDirections()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition">
-          Close Route
+      <h3 class="font-extrabold text-xl text-[#0F1F38] mb-2">Location access is off</h3>
+      
+      <p id="location-error-message" class="text-xs text-slate-600 mb-6 leading-relaxed">
+        Allow location access to find menstrual-hygiene facilities near you.
+      </p>
+
+      <div class="space-y-2.5">
+        <button onclick="window.FlowFind.closeLocationErrorModal(); window.FlowFind.requestUserLocation();" 
+          class="w-full py-3 bg-[#0F1F38] hover:bg-[#1A3258] text-white font-bold text-xs rounded-xl shadow transition">
+          Try Again
         </button>
-        <button onclick="window.FlowFind.showToast('Simulating live GPS navigation...', 'info'); window.FlowFind.closeDirections();" 
-          class="flex-1 py-2.5 bg-[#0F1F38] hover:bg-[#1A3258] text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5">
-          <i data-lucide="navigation" class="w-3.5 h-3.5 text-[#F58DB5]"></i>
-          Start GPS Walk
+
+        <button onclick="window.FlowFind.closeLocationErrorModal(); document.getElementById('location-search-input')?.focus();" 
+          class="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition">
+          Search a location manually
         </button>
       </div>
 
     </div>
   </div>
 
-  <!-- ========================================== -->
-  <!-- MODAL 2: REPORT INCORRECT INFORMATION      -->
-  <!-- ========================================== -->
-  <div id="report-modal" class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-fade-in relative">
+  <!-- ======================================================== -->
+  <!-- MODAL: FACILITY DETAILS & AMENITIES MATRIX               -->
+  <!-- ======================================================== -->
+  <div id="facility-details-modal" class="fixed inset-0 z-50 bg-[#0F1F38]/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-fade-in relative max-h-[92vh] overflow-y-auto">
+      <div id="details-modal-content">
+        <!-- Injected via FlowFind.openFacilityDetails() -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- MODAL: ADD A MENSTRUAL HYGIENE POINT                     -->
+  <!-- ======================================================== -->
+  <div id="add-place-modal" class="fixed inset-0 z-50 bg-[#0F1F38]/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-fade-in relative max-h-[90vh] overflow-y-auto">
       
-      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
-            <i data-lucide="flag" class="w-4 h-4"></i>
-          </div>
-          <h3 class="font-extrabold text-base text-[#0F1F38]" id="report-facility-title">Report Facility Issue</h3>
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#C94C7A]">Civic Contribution</span>
+          <h3 class="font-extrabold text-lg text-[#0F1F38]">Add a menstrual-hygiene point</h3>
         </div>
-        <button onclick="window.FlowFind.closeReportModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+        <button onclick="window.FlowFind.closeAddPlaceModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <form id="report-facility-form" class="mt-4 space-y-4">
+      <form id="add-place-form" class="space-y-4">
+        
         <div>
-          <label for="report-reason-select" class="block text-xs font-bold text-slate-700 mb-1">Issue Type</label>
-          <select id="report-reason-select" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#0F1F38]">
-            <option value="empty_pads">Pads / tampons are out of stock</option>
-            <option value="broken_lock">Changing room door lock is broken / unsafe</option>
-            <option value="closed_premise">Facility is locked or closed</option>
-            <option value="no_water">Running water / jet spray unavailable</option>
-            <option value="cleanliness">Poor sanitation / overflowing disposal</option>
-            <option value="inaccurate_location">Pin location or address is incorrect</option>
-            <option value="other">Other issue</option>
-          </select>
+          <label class="block text-xs font-bold text-[#0F1F38] mb-1">Place name <span class="text-rose-500">*</span></label>
+          <input type="text" id="new-place-name" required placeholder="e.g. Patia Metro Station – Women's Restroom"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#0F1F38] focus:bg-white" />
         </div>
 
         <div>
-          <label for="report-details-textarea" class="block text-xs font-bold text-slate-700 mb-1">Additional details</label>
-          <textarea id="report-details-textarea" rows="3" placeholder="Provide details to assist community moderators..." 
-            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#0F1F38]"></textarea>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-bold text-[#0F1F38]">Location <span class="text-rose-500">*</span></label>
+            <button type="button" id="add-use-curr-loc-btn" class="text-[11px] font-bold text-[#C94C7A] hover:underline flex items-center gap-1">
+              <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+              Use current location
+            </button>
+          </div>
+          <input type="text" id="new-place-location" required placeholder="Address, area, or landmark"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#0F1F38] focus:bg-white" />
         </div>
 
-        <div class="flex gap-2 pt-2">
-          <button type="button" onclick="window.FlowFind.closeReportModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">
-            Cancel
-          </button>
-          <button type="submit" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs shadow transition">
-            Submit Report
+        <div>
+          <label class="block text-xs font-bold text-[#0F1F38] mb-2">Facilities Available</label>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
+              <input type="checkbox" id="new-place-check-pads" checked class="rounded text-[#0F1F38]" />
+              <span class="font-medium">☐ Pads</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
+              <input type="checkbox" id="new-place-check-changing" checked class="rounded text-[#0F1F38]" />
+              <span class="font-medium">☐ Changing space</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
+              <input type="checkbox" id="new-place-check-water" checked class="rounded text-[#0F1F38]" />
+              <span class="font-medium">☐ Water</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
+              <input type="checkbox" id="new-place-check-disposal" checked class="rounded text-[#0F1F38]" />
+              <span class="font-medium">☐ Disposal</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer col-span-2">
+              <input type="checkbox" id="new-place-check-handwash" checked class="rounded text-[#0F1F38]" />
+              <span class="font-medium">☐ Handwash</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-[#0F1F38] mb-1.5">Pads Pricing</label>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 cursor-pointer">
+              <input type="radio" name="new-pads-price" value="Free" checked />
+              <span>Free</span>
+            </label>
+            <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 cursor-pointer">
+              <input type="radio" name="new-pads-price" value="Paid" />
+              <span>Paid</span>
+            </label>
+            <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border border-slate-200 cursor-pointer">
+              <input type="radio" name="new-pads-price" value="Unknown" />
+              <span>Unknown</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-[#0F1F38] mb-1">Opening hours</label>
+          <input type="text" id="new-place-hours" placeholder="e.g. Open 24 Hours, or 08:00 – 21:00"
+            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-[#0F1F38] mb-1">Add a note (Optional)</label>
+          <input type="text" id="new-place-notes" placeholder="e.g. Women’s washroom inside the first floor."
+            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs" />
+        </div>
+
+        <div class="pt-2">
+          <button type="submit" 
+            class="w-full py-3 bg-[#0F1F38] hover:bg-[#1A3258] text-white font-bold text-xs rounded-xl shadow transition">
+            Submit for verification
           </button>
         </div>
+
       </form>
 
     </div>
   </div>
 
-  <!-- ========================================== -->
-  <!-- MODAL 3: SUBMISSION SUCCESS CONFIRMATION   -->
-  <!-- ========================================== -->
-  <div id="submission-success-modal" class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 hidden">
+  <!-- ======================================================== -->
+  <!-- MODAL: ADD SUCCESS AWAITING VERIFICATION                 -->
+  <!-- ======================================================== -->
+  <div id="add-success-modal" class="fixed inset-0 z-50 bg-[#0F1F38]/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-200 text-center animate-fade-in relative">
-      <div class="w-16 h-16 rounded-3xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 border border-emerald-200">
-        <i data-lucide="check-check" class="w-8 h-8"></i>
+      <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3 border border-emerald-200">
+        <i data-lucide="check" class="w-7 h-7"></i>
       </div>
-      <h3 class="font-extrabold text-xl text-[#0F1F38] mb-2">Facility Point Added!</h3>
-      <p class="text-sm text-slate-600 mb-6 leading-relaxed">
-        <strong>“This place will be visible after community verification.”</strong><br/>
-        We’ve added it to your profile contributions and pinned it with a pending verification badge.
+      <h3 class="font-extrabold text-xl text-[#0F1F38] mb-2">Thanks!</h3>
+      <p class="text-xs text-slate-600 leading-relaxed mb-6">
+        Your location has been submitted and is awaiting community verification.
       </p>
-      <div class="flex flex-col gap-2">
-        <button onclick="document.getElementById('submission-success-modal').classList.add('hidden'); window.FlowFind.navigateTo('map');" 
-          class="w-full py-3 bg-[#0F1F38] hover:bg-[#1A3258] text-white font-bold text-xs rounded-xl shadow transition">
-          View on Map
-        </button>
-        <button onclick="document.getElementById('submission-success-modal').classList.add('hidden'); window.FlowFind.navigateTo('community');" 
-          class="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition">
-          Check My Contributions Profile
-        </button>
-      </div>
+      <button onclick="document.getElementById('add-success-modal').classList.add('hidden')" 
+        class="w-full py-3 bg-[#0F1F38] text-white font-bold text-xs rounded-xl shadow">
+        Done
+      </button>
     </div>
   </div>
 
-  <!-- Toast Notification Container -->
+  <!-- ======================================================== -->
+  <!-- MODAL: REPORT INCORRECT INFORMATION                      -->
+  <!-- ======================================================== -->
+  <div id="report-modal" class="fixed inset-0 z-50 bg-[#0F1F38]/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-fade-in relative">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+        <h3 class="font-extrabold text-base text-[#0F1F38]">Report Issue</h3>
+        <button onclick="window.FlowFind.closeReportModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-500 mb-4" id="report-facility-name">Facility Name</p>
+
+      <form id="report-issue-form" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Issue Reason</label>
+          <select class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#0F1F38]">
+            <option>Pads out of stock</option>
+            <option>Changing space locked or broken</option>
+            <option>No running water</option>
+            <option>Disposal bin overflowing</option>
+            <option>Incorrect hours or location</option>
+            <option>Other issue</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Notes</label>
+          <textarea rows="3" placeholder="Provide details to assist community verifiers..." 
+            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#0F1F38]"></textarea>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="window.FlowFind.closeReportModal()" 
+            class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl">
+            Cancel
+          </button>
+          <button type="submit" 
+            class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow">
+            Submit Report
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Alert Box -->
   <div id="toast-container" class="fixed top-5 right-5 z-[1000] flex flex-col gap-2 pointer-events-auto max-w-sm"></div>
 
-  <!-- Application Scripts -->
+  <!-- Scripts -->
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

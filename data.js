@@ -1,410 +1,601 @@
-// FlowFind Prototype - Sample Facilities Dataset
-// Prototype & demonstration data for safe menstrual hygiene facility finder
+/**
+ * FlowFind Prototype Data Store
+ * Conforms to Supabase / PostgreSQL schema (places & facilities)
+ * 
+ * IMPORTANT: Seeded data is marked with:
+ * - data_status: "demo"
+ * - verification_status: "unverified"
+ * 
+ * Knowing a place has a public toilet does NOT prove it has pads, 
+ * changing spaces, running water, or safe disposal.
+ */
 
-window.INITIAL_FACILITIES = [
+window.BHUBANESWAR_FACILITIES = [
   {
-    id: "fac-1",
-    name: "Railway Station – Women’s Facility",
+    id: "bbsr-1",
+    name: "Bhubaneswar Railway Station – Women's Facility",
     category: "Transit Hub",
-    address: "Concourse Level B, Platform 3-4 Corridor, Central Terminal",
-    lat: 40.7527,
-    lng: -73.9772,
-    distance: "350 m",
-    distanceMeters: 350,
-    openStatus: "Open now",
-    hours: "Open 24 Hours",
-    isOpen: true,
-    pads: {
-      available: true,
-      priceType: "Free", // "Free", "Paid", "None", "Unknown"
-      description: "Organic pads & regular tampons stocked in wall dispenser near mirror (no coins needed)."
-    },
-    changingSpace: {
-      available: true,
-      description: "Full-height lockable cubicle with bench, bag hook, shelf, and full-length mirror."
-    },
-    water: {
-      available: true,
-      description: "Continuous running water sink and sanitary jet bidet spray."
-    },
-    disposal: {
-      available: true,
-      description: "Touchless foot-pedal sanitary disposal bin with sealed antibacterial liners."
-    },
-    handwash: {
-      available: true,
-      description: "Sensor foam soap dispensers, paper towels, and warm air dryers."
-    },
-    accessibility: "Wheelchair accessible, wide door, step-free access, 24/7 security guard adjacent.",
-    cleanlinessRating: 4.8,
-    verifiedAgo: "2 hours ago",
-    verifiedUsersCount: 4,
-    verifiedStatus: "High confidence",
-    isUserVerified: false,
-    saved: false,
-    directions: [
-      { step: 1, text: "Head east toward Central Terminal Main Concourse", dist: "120 m" },
-      { step: 2, text: "Enter through Entrance C and take escalator to Level B", dist: "80 m" },
-      { step: 3, text: "Turn right past the Information Booth toward Platform 3-4", dist: "100 m" },
-      { step: 4, text: "The dedicated hygiene facility is on your left with well-lit signage", dist: "50 m" }
-    ]
+    address: "Platform 1 Concourse, Master Canteen Area, Bhubaneswar",
+    latitude: 20.2682,
+    longitude: 85.8436,
+    open_24_hours: true,
+    opening_time: "00:00",
+    closing_time: "23:59",
+    women_only: true,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Reported wall dispenser near mirror. Supplies unverified.",
+      changing_space: true,
+      changing_notes: "Lockable cubicle with shelf and hook.",
+      water_available: true,
+      water_notes: "Running tap water with jet spray reported.",
+      disposal_available: true,
+      disposal_notes: "Foot-pedal sanitary disposal bin.",
+      handwash_available: true,
+      handwash_notes: "Soap dispenser and washbasin."
+    }
   },
   {
-    id: "fac-2",
-    name: "Central Metro Concourse – West Wing",
+    id: "bbsr-2",
+    name: "Master Canteen Transit Concourse – Public Restroom",
     category: "Subway & Transit",
-    address: "West Exit 4, Beneath 8th Avenue & 42nd St",
-    lat: 40.7570,
-    lng: -73.9890,
-    distance: "520 m",
-    distanceMeters: 520,
-    openStatus: "Open now",
-    hours: "5:30 AM – 11:30 PM",
-    isOpen: true,
-    pads: {
-      available: true,
-      priceType: "Free",
-      description: "Complimentary emergency pad dispenser maintained by Metro Wellness Team."
-    },
-    changingSpace: {
-      available: true,
-      description: "Two dedicated private changing stalls with fold-down changing table and hooks."
-    },
-    water: {
-      available: true,
-      description: "Running water washbasins with high pressure."
-    },
-    disposal: {
-      available: true,
-      description: "Covered sanitary disposal receptacles beside each toilet."
-    },
-    handwash: {
-      available: true,
-      description: "Antibacterial soap and automatic hand dryer."
-    },
-    accessibility: "Elevator access from street level, tactile paving, emergency pull cord inside.",
-    cleanlinessRating: 4.5,
-    verifiedAgo: "4 hours ago",
-    verifiedUsersCount: 7,
-    verifiedStatus: "High confidence",
-    isUserVerified: false,
-    saved: false,
-    directions: [
-      { step: 1, text: "Walk west on 42nd Street toward 8th Avenue", dist: "250 m" },
-      { step: 2, text: "Take West Concourse subway entrance (or elevator)", dist: "150 m" },
-      { step: 3, text: "Pass turnstile zone (restrooms accessible before fare gates)", dist: "70 m" },
-      { step: 4, text: "Located directly next to the Station Master office", dist: "50 m" }
-    ]
+    address: "Near Mo Bus Main Terminal, Station Square, Bhubaneswar",
+    latitude: 20.2698,
+    longitude: 85.8420,
+    open_24_hours: false,
+    opening_time: "05:00",
+    closing_time: "23:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Paid",
+      pads_notes: "₹5 coin-operated sanitary napkin vending machine.",
+      changing_space: true,
+      changing_notes: "Dedicated female changing booth.",
+      water_available: true,
+      water_notes: "High pressure running water.",
+      disposal_available: true,
+      disposal_notes: "Covered sanitary waste bin.",
+      handwash_available: true,
+      handwash_notes: "Liquid soap available."
+    }
   },
   {
-    id: "fac-3",
-    name: "City Central Library – 2nd Floor Restroom Suite",
-    category: "Public Civic Building",
-    address: "476 5th Ave (2nd Floor Humanities Wing)",
-    lat: 40.7532,
-    lng: -73.9822,
-    distance: "420 m",
-    distanceMeters: 420,
-    openStatus: "Open now",
-    hours: "9:00 AM – 8:00 PM",
-    isOpen: true,
-    pads: {
-      available: true,
-      priceType: "Free",
-      description: "Period equity basket on vanity counter + emergency supply at Reference Desk."
-    },
-    changingSpace: {
-      available: true,
-      description: "Quiet, spacious changing area with comfortable seating bench outside stalls."
-    },
-    water: {
-      available: true,
-      description: "Deep sink with warm and cold water, filtered drinking bottle refill station outside."
-    },
-    disposal: {
-      available: true,
-      description: "Metal sanitary disposal bins emptied twice daily by library facilities."
-    },
-    handwash: {
-      available: true,
-      description: "Gentle unscented soap, paper towels, and quiet dryers."
-    },
-    accessibility: "ADA compliant elevator, wide turning radius, sensory-friendly low lighting.",
-    cleanlinessRating: 4.9,
-    verifiedAgo: "1 hour ago",
-    verifiedUsersCount: 9,
-    verifiedStatus: "High confidence",
-    isUserVerified: true,
-    saved: true,
-    directions: [
-      { step: 1, text: "Enter through the main arches on 5th Avenue", dist: "150 m" },
-      { step: 2, text: "Take central marble staircase or elevator to Floor 2", dist: "120 m" },
-      { step: 3, text: "Follow signs for Period-Friendly Restroom Wing near Room 217", dist: "150 m" }
-    ]
-  },
-  {
-    id: "fac-4",
-    name: "Civic Community Health Center – Ground Floor",
-    category: "Healthcare & Clinic",
-    address: "320 West 46th St (Public Atrium)",
-    lat: 40.7602,
-    lng: -73.9885,
-    distance: "780 m",
-    distanceMeters: 780,
-    openStatus: "Open now",
-    hours: "7:00 AM – 7:00 PM",
-    isOpen: true,
-    pads: {
-      available: true,
-      priceType: "Free",
-      description: "Medical-grade pads, tampons, and heating patches available free at triage counter."
-    },
-    changingSpace: {
-      available: true,
-      description: "Private lockable single-occupancy wellness room with privacy latch."
-    },
-    water: {
-      available: true,
-      description: "Medical grade scrub sink with pedal control, hand spray, warm water."
-    },
-    disposal: {
-      available: true,
-      description: "Biohazard and sanitary pedal bins, sanitized continuously."
-    },
-    handwash: {
-      available: true,
-      description: "Hospital grade sanitizing handwash and disposable linen towels."
-    },
-    accessibility: "Fully accessible entrance, automatic sliding doors, emergency response nurse on site.",
-    cleanlinessRating: 5.0,
-    verifiedAgo: "30 mins ago",
-    verifiedUsersCount: 12,
-    verifiedStatus: "Very high confidence",
-    isUserVerified: false,
-    saved: false,
-    directions: [
-      { step: 1, text: "Walk north on 8th Ave, turn left onto W 46th St", dist: "450 m" },
-      { step: 2, text: "Enter Civic Health main entrance; no appointment needed for restrooms", dist: "200 m" },
-      { step: 3, text: "Atrium wellness room is directly right of the reception lobby", dist: "130 m" }
-    ]
-  },
-  {
-    id: "fac-5",
-    name: "Grand Central Galleria – Restroom Lounge 3",
-    category: "Shopping & Dining",
-    address: "Level 3, East Galleria near Food Terrace",
-    lat: 40.7512,
-    lng: -73.9750,
-    distance: "890 m",
-    distanceMeters: 890,
-    openStatus: "Open now",
-    hours: "10:00 AM – 10:00 PM",
-    isOpen: true,
-    pads: {
-      available: true,
-      priceType: "Free",
-      description: "Automated complimentary hygiene vending unit (tap phone or press button)."
-    },
-    changingSpace: {
-      available: true,
-      description: "Spacious private changing suites with vanity mirror, dimmable light, and hanger."
-    },
-    water: {
-      available: true,
-      description: "Modern sensor faucet with temperature regulation."
-    },
-    disposal: {
-      available: true,
-      description: "Automatic sensor disposal receptacles in each cubicle."
-    },
-    handwash: {
-      available: true,
-      description: "Luxury botanical handwash and warm microfiber dryers."
-    },
-    accessibility: "Step-free mall elevators, family lounge attached, attendant stationed outside.",
-    cleanlinessRating: 4.7,
-    verifiedAgo: "5 hours ago",
-    verifiedUsersCount: 6,
-    verifiedStatus: "High confidence",
-    isUserVerified: false,
-    saved: false,
-    directions: [
-      { step: 1, text: "Walk southeast to Galleria Main Entrance", dist: "500 m" },
-      { step: 2, text: "Take East Wing escalators up to Level 3", dist: "250 m" },
-      { step: 3, text: "Restroom lounge is situated behind the Terrace Cafe", dist: "140 m" }
-    ]
-  },
-  {
-    id: "fac-6",
-    name: "University Student Union – Level 1 Hub",
+    id: "bbsr-3",
+    name: "KIIT Student Activity Center – Ground Floor, Patia",
     category: "Campus & Public",
-    address: "55 West 44th St (Main Campus Union)",
-    lat: 40.7552,
-    lng: -73.9840,
-    distance: "310 m",
-    distanceMeters: 310,
-    openStatus: "Open now",
-    hours: "Open 24 Hours",
-    isOpen: true,
-    pads: {
-      available: true,
-      priceType: "Free",
-      description: "Student Government Free Period Project cabinet, always stocked with pads & tampons."
-    },
-    changingSpace: {
-      available: true,
-      description: "Gender-inclusive single-stall privacy suites with secure keycode/push lock."
-    },
-    water: {
-      available: true,
-      description: "Clean porcelain sink with cold/warm water control and bidet hose."
-    },
-    disposal: {
-      available: true,
-      description: "Regularly emptied stainless steel hygiene bins."
-    },
-    handwash: {
-      available: true,
-      description: "Moisturizing hand soap and eco hand dryers."
-    },
-    accessibility: "Ramp entrance on 44th St, power doors, public access during day.",
-    cleanlinessRating: 4.6,
-    verifiedAgo: "25 mins ago",
-    verifiedUsersCount: 15,
-    verifiedStatus: "Very high confidence",
-    isUserVerified: true,
-    saved: true,
-    directions: [
-      { step: 1, text: "Walk towards 44th Street between 5th & 6th Avenues", dist: "180 m" },
-      { step: 2, text: "Enter glass doors of Student Union", dist: "80 m" },
-      { step: 3, text: "Hygiene hub is situated in the main lobby to the left of the info desk", dist: "50 m" }
-    ]
+    address: "Campus 3, KIIT University, Patia, Bhubaneswar",
+    latitude: 20.3541,
+    longitude: 85.8194,
+    open_24_hours: true,
+    opening_time: "00:00",
+    closing_time: "23:59",
+    women_only: false,
+    accessible: true,
+    verification_status: "verified",
+    data_status: "demo",
+    last_verified_at: "2 hours ago",
+    verified_users_count: 4,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Student Welfare menstrual equity project - free pad cabinet.",
+      changing_space: true,
+      changing_notes: "Private lockable wellness stall with full mirror.",
+      water_available: true,
+      water_notes: "Continuous water supply with health faucet.",
+      disposal_available: true,
+      disposal_notes: "Regularly emptied sanitary waste bins.",
+      handwash_available: true,
+      handwash_notes: "Antibacterial soap and hand dryer."
+    }
   },
   {
-    id: "fac-7",
-    name: "Riverside Public Park Pavilion",
+    id: "bbsr-4",
+    name: "Patia Square Community Health Post – Restroom Suite",
+    category: "Healthcare & Clinic",
+    address: "Near Patia Chowk, Chandrasekharpur, Bhubaneswar",
+    latitude: 20.3582,
+    longitude: 85.8167,
+    open_24_hours: false,
+    opening_time: "08:00",
+    closing_time: "20:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Free pads available at clinic reception on request.",
+      changing_space: true,
+      changing_notes: "Clean examination changing room with curtain and door lock.",
+      water_available: true,
+      water_notes: "Running tap water sink.",
+      disposal_available: true,
+      disposal_notes: "Color-coded biomedical and sanitary waste bins.",
+      handwash_available: true,
+      handwash_notes: "Antiseptic handwash."
+    }
+  },
+  {
+    id: "bbsr-5",
+    name: "Khandagiri Caves Tourist Reception Center",
+    category: "Civic & Heritage",
+    address: "Khandagiri-Udayagiri Archaeological Complex, Khandagiri",
+    latitude: 20.2608,
+    longitude: 85.7766,
+    open_24_hours: false,
+    opening_time: "06:00",
+    closing_time: "18:00",
+    women_only: false,
+    accessible: false,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: false,
+      pads_free: "None",
+      pads_notes: "No menstrual supplies available on premise.",
+      changing_space: true,
+      changing_notes: "Spacious cubicle with bench and door bolt.",
+      water_available: true,
+      water_notes: "Running tap water.",
+      disposal_available: true,
+      disposal_notes: "Standard covered bin.",
+      handwash_available: true,
+      handwash_notes: "Soap bar provided."
+    }
+  },
+  {
+    id: "bbsr-6",
+    name: "Saheed Nagar Urban Primary Health Center",
+    category: "Healthcare & Clinic",
+    address: "Plot 42, Saheed Nagar, Bhubaneswar",
+    latitude: 20.2882,
+    longitude: 85.8475,
+    open_24_hours: false,
+    opening_time: "08:00",
+    closing_time: "19:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "ASHA / Health worker emergency pad kit available.",
+      changing_space: true,
+      changing_notes: "Private lockable single-occupancy washroom.",
+      water_available: true,
+      water_notes: "Clean running water.",
+      disposal_available: true,
+      disposal_notes: "Sanitary pedal bin with liners.",
+      handwash_available: true,
+      handwash_notes: "Liquid soap dispenser."
+    }
+  },
+  {
+    id: "bbsr-7",
+    name: "Esplanade One Mall – Level 2 Restroom Lounge",
+    category: "Shopping & Dining",
+    address: "Rasulgarh Industrial Area, Cuttack - Puri Road",
+    latitude: 20.2974,
+    longitude: 85.8647,
+    open_24_hours: false,
+    opening_time: "10:30",
+    closing_time: "22:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "verified",
+    data_status: "demo",
+    last_verified_at: "1 day ago",
+    verified_users_count: 8,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Restroom attendant counter carries complimentary emergency pads.",
+      changing_space: true,
+      changing_notes: "High-spec private changing rooms with full vanity mirror and shelf.",
+      water_available: true,
+      water_notes: "Hot/cold sensor taps and sanitary jet spray.",
+      disposal_available: true,
+      disposal_notes: "Touchless automatic sanitary disposal bins.",
+      handwash_available: true,
+      handwash_notes: "Foam soap dispensers and warm air hand dryers."
+    }
+  },
+  {
+    id: "bbsr-8",
+    name: "Utkal University Vani Vihar – Central Library Block",
+    category: "Campus & Public",
+    address: "Vani Vihar Campus, NH-16, Bhubaneswar",
+    latitude: 20.3015,
+    longitude: 85.8524,
+    open_24_hours: false,
+    opening_time: "08:00",
+    closing_time: "20:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Paid",
+      pads_notes: "Dispenser near girls common room.",
+      changing_space: true,
+      changing_notes: "Private changing cubicle.",
+      water_available: true,
+      water_notes: "Tap water basin.",
+      disposal_available: true,
+      disposal_notes: "Sanitary disposal bin provided.",
+      handwash_available: true,
+      handwash_notes: "Liquid soap present."
+    }
+  },
+  {
+    id: "bbsr-9",
+    name: "Capital Hospital – Emergency Wing Facility",
+    category: "Healthcare & Clinic",
+    address: "Unit 6, Ganga Nagar, Bhubaneswar",
+    latitude: 20.2601,
+    longitude: 85.8285,
+    open_24_hours: true,
+    opening_time: "00:00",
+    closing_time: "23:59",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Maternity/Emergency desk supplies sanitary pads.",
+      changing_space: true,
+      changing_notes: "Private changing cubicle with door latch.",
+      water_available: true,
+      water_notes: "Running tap water with spray.",
+      disposal_available: true,
+      disposal_notes: "Hospital grade covered waste bin.",
+      handwash_available: true,
+      handwash_notes: "Surgical scrub soap."
+    }
+  },
+  {
+    id: "bbsr-10",
+    name: "Jayadev Vihar Civic Pavilion – BDA Park",
     category: "Public Park",
-    address: "Bryant Park North Pavilion, 42nd St",
-    lat: 40.7538,
-    lng: -73.9835,
-    distance: "460 m",
-    distanceMeters: 460,
-    openStatus: "Open now",
-    hours: "7:00 AM – 9:00 PM",
-    isOpen: true,
-    pads: {
-      available: false,
-      priceType: "None",
-      description: "No pads in dispenser currently (reported out of stock yesterday)."
-    },
-    changingSpace: {
-      available: true,
-      description: "Clean civic restroom with private stalls and fresh flowers."
-    },
-    water: {
-      available: true,
-      description: "Running water basin."
-    },
-    disposal: {
-      available: true,
-      description: "Sanitary disposal bin provided."
-    },
-    handwash: {
-      available: true,
-      description: "Liquid soap dispensers and electric dryers."
-    },
-    accessibility: "Ground level, ramp access, park attendant on duty.",
-    cleanlinessRating: 4.4,
-    verifiedAgo: "7 hours ago",
-    verifiedUsersCount: 3,
-    verifiedStatus: "Moderate confidence",
-    isUserVerified: false,
-    saved: false,
-    directions: [
-      { step: 1, text: "Head towards Bryant Park north terrace on 42nd St", dist: "300 m" },
-      { step: 2, text: "Walk past the fountain towards the stone pavilion", dist: "110 m" },
-      { step: 3, text: "Attended public facility entrance is under the portico", dist: "50 m" }
-    ]
+    address: "Opposite Fortune Tower, Jayadev Vihar, Bhubaneswar",
+    latitude: 20.3005,
+    longitude: 85.8248,
+    open_24_hours: false,
+    opening_time: "05:00",
+    closing_time: "21:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: false,
+      pads_free: "None",
+      pads_notes: "No pads in public park facility.",
+      changing_space: true,
+      changing_notes: "Basic lockable stall.",
+      water_available: true,
+      water_notes: "Running municipal water.",
+      disposal_available: true,
+      disposal_notes: "Covered municipal waste bin.",
+      handwash_available: false,
+      handwash_notes: "Water tap only, soap unconfirmed."
+    }
   },
   {
-    id: "fac-8",
-    name: "Civic Square Community Cafe & Cowork",
-    category: "Community Cafe",
-    address: "108 West 43rd St",
-    lat: 40.7562,
-    lng: -73.9858,
-    distance: "290 m",
-    distanceMeters: 290,
-    openStatus: "Open now",
-    hours: "6:30 AM – 9:30 PM",
-    isOpen: true,
-    pads: {
-      available: true,
-      priceType: "Free",
-      description: "Aunt Flow organic pad dispenser in all individual gender-neutral restrooms."
-    },
-    changingSpace: {
-      available: true,
-      description: "Single-occupancy private lockable room, warm ambient lighting, large counter."
-    },
-    water: {
-      available: true,
-      description: "Hot/cold water sink and modern bidet attachment."
-    },
-    disposal: {
-      available: true,
-      description: "Covered hygienic bin with biodegradable liners."
-    },
-    handwash: {
-      available: true,
-      description: "Local artisan castile soap and recycled paper towels."
-    },
-    accessibility: "Street level access, wide door, welcoming staff (no purchase required for restroom).",
-    cleanlinessRating: 4.9,
-    verifiedAgo: "45 mins ago",
-    verifiedUsersCount: 11,
-    verifiedStatus: "Very high confidence",
-    isUserVerified: false,
-    saved: false,
-    directions: [
-      { step: 1, text: "Turn onto 43rd St between 6th & Broadway", dist: "160 m" },
-      { step: 2, text: "Look for the green canopy of Civic Cafe", dist: "80 m" },
-      { step: 3, text: "Restrooms are located down the hall past the espresso counter", dist: "50 m" }
-    ]
+    id: "bbsr-11",
+    name: "Chandrasekharpur District Library – 1st Floor",
+    category: "Civic Public",
+    address: "Sector B, Near Care Hospitals, Chandrasekharpur",
+    latitude: 20.3255,
+    longitude: 85.8180,
+    open_24_hours: false,
+    opening_time: "09:00",
+    closing_time: "19:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Staff maintain an emergency period basket in female restroom.",
+      changing_space: true,
+      changing_notes: "Quiet, spacious changing cubicle with mirror.",
+      water_available: true,
+      water_notes: "Running water tap with bidet jet.",
+      disposal_available: true,
+      disposal_notes: "Foot pedal waste bin.",
+      handwash_available: true,
+      handwash_notes: "Sensor soap dispenser."
+    }
+  },
+  {
+    id: "bbsr-12",
+    name: "AIIMS Bhubaneswar – OPD Atrium Family Restroom",
+    category: "Healthcare & Clinic",
+    address: "Sijua, Patrapada, Bhubaneswar",
+    latitude: 20.2304,
+    longitude: 85.7758,
+    open_24_hours: true,
+    opening_time: "00:00",
+    closing_time: "23:59",
+    women_only: false,
+    accessible: true,
+    verification_status: "verified",
+    data_status: "demo",
+    last_verified_at: "3 hours ago",
+    verified_users_count: 6,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Medical-grade pads available at Nursing Triage Station.",
+      changing_space: true,
+      changing_notes: "Lockable single-occupancy barrier-free changing space.",
+      water_available: true,
+      water_notes: "Continuous water supply with temperature regulation.",
+      disposal_available: true,
+      disposal_notes: "Sanitary biohazard disposal bins with liners.",
+      handwash_available: true,
+      handwash_notes: "Hospital grade sanitizing handwash."
+    }
+  },
+  {
+    id: "bbsr-13",
+    name: "Biju Patnaik Park (Forest Park) – East Pavilion",
+    category: "Public Park",
+    address: "Forest Park, Unit 1, Bhubaneswar",
+    latitude: 20.2612,
+    longitude: 85.8340,
+    open_24_hours: false,
+    opening_time: "05:00",
+    closing_time: "21:30",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: false,
+      pads_free: "None",
+      pads_notes: "No pads stocked.",
+      changing_space: true,
+      changing_notes: "Private cubicle with latch.",
+      water_available: true,
+      water_notes: "Running tap water.",
+      disposal_available: true,
+      disposal_notes: "Sanitary pedal bin present.",
+      handwash_available: true,
+      handwash_notes: "Soap available at attendant station."
+    }
+  },
+  {
+    id: "bbsr-14",
+    name: "Bapuji Nagar Market Complex – Public Comfort Station",
+    category: "Commercial Market",
+    address: "2nd Lane, Bapuji Nagar, Near Rajmahal Square",
+    latitude: 20.2675,
+    longitude: 85.8385,
+    open_24_hours: false,
+    opening_time: "07:00",
+    closing_time: "22:00",
+    women_only: false,
+    accessible: false,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Paid",
+      pads_notes: "Vendor nearby sells individual pads; dispenser inside unverified.",
+      changing_space: true,
+      changing_notes: "Lockable cubicle with clothes hook.",
+      water_available: true,
+      water_notes: "Running tap water.",
+      disposal_available: true,
+      disposal_notes: "Covered dustbin.",
+      handwash_available: true,
+      handwash_notes: "Liquid soap present."
+    }
+  },
+  {
+    id: "bbsr-15",
+    name: "Infocity Technology Park – Food Court Hygiene Hub",
+    category: "Commercial Tech Park",
+    address: "Infocity Road, Patia, Bhubaneswar",
+    latitude: 20.3595,
+    longitude: 85.8112,
+    open_24_hours: false,
+    opening_time: "08:00",
+    closing_time: "23:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "verified",
+    data_status: "demo",
+    last_verified_at: "5 hours ago",
+    verified_users_count: 11,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Corporate social initiative automated pad dispenser in women's lounge.",
+      changing_space: true,
+      changing_notes: "Spacious private changing cubicles with shelf, mirror, and coat hook.",
+      water_available: true,
+      water_notes: "High pressure sink faucet and sanitary jet spray.",
+      disposal_available: true,
+      disposal_notes: "Sealed pedal bins with antibacterial bags.",
+      handwash_available: true,
+      handwash_notes: "Antibacterial soap and warm air hand dryer."
+    }
+  },
+  {
+    id: "bbsr-16",
+    name: "Baramunda ISBT Waiting Hall Restrooms",
+    category: "Transit Hub",
+    address: "Biju Patnaik Bus Depot, Baramunda, Bhubaneswar",
+    latitude: 20.2810,
+    longitude: 85.7890,
+    open_24_hours: true,
+    opening_time: "00:00",
+    closing_time: "23:59",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Paid",
+      pads_notes: "₹5 sanitary napkin vending unit in female waiting room.",
+      changing_space: true,
+      changing_notes: "Lockable cubicle with hooks.",
+      water_available: true,
+      water_notes: "Running tap water.",
+      disposal_available: true,
+      disposal_notes: "Sanitary disposal bin.",
+      handwash_available: true,
+      handwash_notes: "Liquid soap dispenser."
+    }
+  },
+  {
+    id: "bbsr-17",
+    name: "Janpath Commercial Center – Ground Floor Passage",
+    category: "Commercial Market",
+    address: "Janpath, Near Ram Mandir Square, Satya Nagar",
+    latitude: 20.2740,
+    longitude: 85.8445,
+    open_24_hours: false,
+    opening_time: "09:00",
+    closing_time: "21:30",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: false,
+      pads_free: "None",
+      pads_notes: "No pads inside restroom; chemist shop located next door.",
+      changing_space: true,
+      changing_notes: "Private cubicle with latch.",
+      water_available: true,
+      water_notes: "Running water basin.",
+      disposal_available: true,
+      disposal_notes: "Sanitary bin available.",
+      handwash_available: true,
+      handwash_notes: "Soap dispenser."
+    }
+  },
+  {
+    id: "bbsr-18",
+    name: "Lingaraj Temple Pilgrim Amenity Center",
+    category: "Civic & Heritage",
+    address: "Old Town, Near Bindusagar Tank, Bhubaneswar",
+    latitude: 20.2395,
+    longitude: 85.8335,
+    open_24_hours: false,
+    opening_time: "05:30",
+    closing_time: "21:00",
+    women_only: false,
+    accessible: true,
+    verification_status: "unverified",
+    data_status: "demo",
+    last_verified_at: null,
+    verified_users_count: 0,
+    facilities: {
+      pads_available: true,
+      pads_free: "Free",
+      pads_notes: "Pilgrim welfare desk has emergency menstrual supplies.",
+      changing_space: true,
+      changing_notes: "Dedicated female changing room with door bolts and benches.",
+      water_available: true,
+      water_notes: "Continuous tap water and jet spray.",
+      disposal_available: true,
+      disposal_notes: "Sanitary disposal receptacles.",
+      handwash_available: true,
+      handwash_notes: "Soap washbasin."
+    }
   }
 ];
 
-window.USER_CONTRIBUTIONS = [
-  {
-    id: "fac-6",
-    name: "University Student Union – Level 1 Hub",
-    type: "Verified Facility",
-    status: "Active & Verified",
-    date: "Yesterday",
-    votes: 18
-  },
-  {
-    id: "fac-3",
-    name: "City Central Library – 2nd Floor Restroom Suite",
-    type: "Verified Stock",
-    status: "Active & Verified",
-    date: "3 days ago",
-    votes: 24
-  },
-  {
-    id: "fac-contrib-1",
-    name: "St. Jude Community Hall – Family Room",
-    type: "Added New Place",
-    status: "Community Verified",
-    date: "1 week ago",
-    votes: 6
-  }
-];
+// Helper: Dynamically seed realistic demo facilities around ANY user coordinates
+// Ensures user can test anywhere (Bangalore, Mumbai, Delhi, London, etc.)
+window.seedFacilitiesForCoordinates = function (lat, lng, cityName) {
+  const city = cityName || "Your Area";
+  const offsets = [
+    { name: `${city} Central Transit Hub – Women's Restroom`, cat: "Transit Hub", dLat: 0.0025, dLng: 0.0018, pads: true, price: "Free", changing: true, water: true, disposal: true, handwash: true, open24: true },
+    { name: `${city} Civic Library – 2nd Floor Family Suite`, cat: "Civic Public", dLat: -0.0032, dLng: 0.0041, pads: true, price: "Free", changing: true, water: true, disposal: true, handwash: true, open24: false },
+    { name: `${city} Primary Urban Healthcare Center`, cat: "Healthcare & Clinic", dLat: 0.0048, dLng: -0.0035, pads: true, price: "Free", changing: true, water: true, disposal: true, handwash: true, open24: false },
+    { name: `${city} Central Galleria Mall – Restroom Lounge`, cat: "Shopping & Dining", dLat: -0.0055, dLng: -0.0062, pads: true, price: "Free", changing: true, water: true, disposal: true, handwash: true, open24: false },
+    { name: `${city} Public Park Pavilion Restrooms`, cat: "Public Park", dLat: 0.0071, dLng: 0.0022, pads: false, price: "None", changing: true, water: true, disposal: true, handwash: false, open24: false },
+    { name: `${city} Metro Concourse – Gate 2 Facilities`, cat: "Subway & Transit", dLat: -0.0015, dLng: -0.0028, pads: true, price: "Paid", changing: true, water: true, disposal: true, handwash: true, open24: false },
+    { name: `${city} Community Center & Cowork Hub`, cat: "Community Cafe", dLat: 0.0038, dLng: 0.0075, pads: true, price: "Free", changing: true, water: true, disposal: true, handwash: true, open24: false },
+    { name: `${city} District Hospital – OPD Restroom`, cat: "Healthcare & Clinic", dLat: -0.0082, dLng: 0.0015, pads: true, price: "Free", changing: true, water: true, disposal: true, handwash: true, open24: true }
+  ];
 
-window.RECENT_ACTIVITY = [
-  { user: "Maya R.", action: "Verified pads restocked", place: "Railway Station – Women’s Facility", time: "18m ago" },
-  { user: "Elena S.", action: "Confirmed clean changing room", place: "Civic Health Center", time: "42m ago" },
-  { user: "Samira P. (You)", action: "Added verification stamp", place: "University Student Union", time: "1h ago" },
-  { user: "Priya K.", action: "Reported pads refilled", place: "Civic Cafe Restroom", time: "2h ago" },
-  { user: "Jordan T.", action: "Updated closing hours", place: "City Central Library", time: "3h ago" }
-];
+  return offsets.map((o, idx) => ({
+    id: `dynamic-${idx + 1}`,
+    name: o.name,
+    category: o.cat,
+    address: `Within walking radius of detected location in ${city}`,
+    latitude: lat + o.dLat,
+    longitude: lng + o.dLng,
+    open_24_hours: o.open24,
+    opening_time: o.open24 ? "00:00" : "08:00",
+    closing_time: o.open24 ? "23:59" : "22:00",
+    women_only: false,
+    accessible: true,
+    verification_status: idx % 3 === 0 ? "verified" : "unverified",
+    data_status: "demo",
+    last_verified_at: idx % 3 === 0 ? "3 hours ago" : null,
+    verified_users_count: idx % 3 === 0 ? 5 : 0,
+    facilities: {
+      pads_available: o.pads,
+      pads_free: o.price,
+      pads_notes: o.pads ? `${o.price} pad distribution reported in female facilities.` : "No menstrual pads confirmed.",
+      changing_space: o.changing,
+      changing_notes: o.changing ? "Private lockable changing room with door bolt." : "No separate changing space.",
+      water_available: o.water,
+      water_notes: o.water ? "Running water sink and jet spray." : "Water supply unconfirmed.",
+      disposal_available: o.disposal,
+      disposal_notes: o.disposal ? "Pedal operated sanitary disposal unit." : "No sanitary disposal bin.",
+      handwash_available: o.handwash,
+      handwash_notes: o.handwash ? "Liquid soap dispenser and washbasin." : "Soap not available."
+    }
+  }));
+};
