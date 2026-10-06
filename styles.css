@@ -181,6 +181,21 @@ h1, h2, h3, h4, .brand-font {
   border-color: rgba(245, 141, 181, 0.4) !important;
 }
 
+/* Route Information Panel (In-App Navigation) */
+.route-info-card {
+  box-shadow: 0 16px 36px -4px rgba(15, 31, 56, 0.22), 0 6px 16px -2px rgba(15, 31, 56, 0.1);
+}
+
+.mode-toggle-btn {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mode-toggle-btn.active {
+  background-color: #0F1F38 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(15, 31, 56, 0.2);
+}
+
 /* Radius selector active state */
 .radius-btn.active {
   background-color: #0F1F38 !important;

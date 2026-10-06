@@ -38,6 +38,10 @@
                  'pk.eyJ1IjoicHJvdG90eXBlLXVzZXIiLCJhIjoiY2x6cndnMWV1MDQ0ZDJrcTYzdXhwdHJrMCJ9.demo_token_fallback',
     mapInitialized: false,
 
+    // In-App Directions state
+    activeRoute: null,
+    travelMode: 'driving', // 'driving' or 'walking'
+
     // Contributor profile & verification stats
     stats: {
       placesVerified: 14,
@@ -831,7 +835,7 @@
         <button onclick="window.FlowFind.getDirections('${facility.id}')" 
           class="w-full sm:flex-1 py-3 bg-[#0F1F38] hover:bg-[#1A3258] text-white rounded-xl text-xs font-bold shadow transition flex items-center justify-center gap-2">
           <i data-lucide="navigation" class="w-4 h-4 text-[#F58DB5]"></i>
-          Get Directions in Google Maps
+          Get Directions
         </button>
 
         <button onclick="window.FlowFind.openReportModal('${facility.id}')" 
@@ -851,16 +855,312 @@
     if (modal) modal.classList.add('hidden');
   }
 
-  // --- GET DIRECTIONS (GOOGLE MAPS DEEP-LINK) ---
-  function getDirections(facilityId) {
+  // --- IN-APP MAPBOX DIRECTIONS ENGINE ---
+  const ROUTE_SOURCE_ID = 'flowfind-route-source';
+  const ROUTE_CASING_LAYER_ID = 'flowfind-route-casing-layer';
+  const ROUTE_LINE_LAYER_ID = 'flowfind-route-line-layer';
+
+  function getDirections(facilityId, requestedMode = null) {
     const facility = state.allFacilities.find(f => f.id === facilityId);
-    if (!facility) return;
+    if (!facility) {
+      showToast("Facility not found.", "error");
+      return;
+    }
 
-    const user = state.userLocation || state.activeSearchCenter || { lat: 20.2682, lng: 85.8436 };
-    const mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${user.lat},${user.lng}&destination=${facility.latitude},${facility.longitude}&travelmode=walking`;
+    // Validate coordinates
+    const destLat = parseFloat(facility.latitude);
+    const destLng = parseFloat(facility.longitude);
+    if (isNaN(destLat) || isNaN(destLng)) {
+      showToast("Invalid/missing coordinates for this location. Cannot calculate directions.", "error");
+      return;
+    }
 
-    window.open(mapsUrl, '_blank');
-    showToast(`Opening Google Maps navigation to ${facility.name}...`, "info");
+    if (requestedMode) {
+      state.travelMode = requestedMode;
+    }
+
+    // Close facility details modal so user immediately sees the map
+    closeFacilityDetails();
+
+    // 1. Ask for user's current location using browser Geolocation API
+    if (!navigator.geolocation) {
+      showToast("Geolocation is not supported by your browser.", "error");
+      return;
+    }
+
+    showToast("📍 Requesting current location for route...", "info");
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const userLat = pos.coords.latitude;
+        const userLng = pos.coords.longitude;
+
+        // Save current coordinates in state
+        state.userLocation = {
+          lat: userLat,
+          lng: userLng,
+          name: state.userLocation?.name || "Your Location",
+          isActualGps: true
+        };
+
+        // Render distinct user position marker
+        updateUserMarker();
+
+        // Calculate and render route directly on FlowFind map
+        calculateAndDisplayRoute(userLat, userLng, facility);
+      },
+      (err) => {
+        console.warn("Directions geolocation error", err);
+        if (err.code === err.PERMISSION_DENIED) {
+          showToast("Location permission is required to calculate directions. Please enable location access and try again.", "error");
+        } else {
+          // If actual GPS is unavailable but we have an active search location, use that with notice
+          if (state.activeSearchCenter) {
+            showToast("Using detected search location for directions.", "info");
+            calculateAndDisplayRoute(state.activeSearchCenter.lat, state.activeSearchCenter.lng, facility);
+          } else {
+            showToast("Unable to detect your current location. Please check your device location settings.", "error");
+          }
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  }
+
+  async function calculateAndDisplayRoute(startLat, startLng, facility) {
+    const destLat = parseFloat(facility.latitude);
+    const destLng = parseFloat(facility.longitude);
+    const mode = state.travelMode || 'driving';
+
+    showToast(`Calculating ${mode} route to ${facility.name}...`, "info");
+
+    // Profile: mapbox/driving or mapbox/walking
+    const profile = mode === 'walking' ? 'mapbox/walking' : 'mapbox/driving';
+    const mapboxUrl = `https://api.mapbox.com/directions/v5/${profile}/${startLng},${startLat};${destLng},${destLat}?geometries=geojson&overview=full&access_token=${state.mapboxToken}`;
+
+    let routeData = null;
+
+    try {
+      const resp = await fetch(mapboxUrl);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.routes && data.routes.length > 0) {
+          routeData = data.routes[0];
+        }
+      } else {
+        console.warn("Mapbox directions API non-200, trying resilient fallback", resp.status);
+      }
+    } catch (e) {
+      console.warn("Mapbox directions fetch error", e);
+    }
+
+    // Resilient fallback (OSRM) if token fails or quota reached
+    if (!routeData) {
+      try {
+        const osrmProfile = mode === 'walking' ? 'foot' : 'car';
+        const osrmUrl = `https://router.project-osrm.org/route/v1/${osrmProfile}/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson`;
+        const resp2 = await fetch(osrmUrl);
+        if (resp2.ok) {
+          const data2 = await resp2.json();
+          if (data2.routes && data2.routes.length > 0) {
+            routeData = data2.routes[0];
+          }
+        }
+      } catch (e2) {
+        console.warn("OSRM directions error", e2);
+      }
+    }
+
+    // If both network requests failed:
+    if (!routeData || !routeData.geometry) {
+      showToast("Unable to calculate the route right now. Please try again.", "error");
+      return;
+    }
+
+    state.activeRoute = {
+      facilityId: facility.id,
+      facilityName: facility.name,
+      facilityAddress: facility.address,
+      startCoords: [startLng, startLat],
+      destCoords: [destLng, destLat],
+      distanceMeters: routeData.distance,
+      durationSecs: routeData.duration,
+      travelMode: mode,
+      geometry: routeData.geometry
+    };
+
+    // Render directly on Mapbox map
+    renderRouteOnMap(routeData.geometry, [startLng, startLat], [destLng, destLat]);
+
+    // Show Route Information Panel
+    renderRouteInfoPanel();
+
+    const km = (routeData.distance / 1000).toFixed(1);
+    showToast(`✓ Route displayed: ${km} km`, "success");
+  }
+
+  function renderRouteOnMap(geometry, startCoords, destCoords) {
+    if (!state.map) return;
+
+    // Clean up existing route layers/sources first
+    clearRouteLayersOnly();
+
+    // Ensure map style is loaded before adding layers
+    if (!state.map.isStyleLoaded()) {
+      state.map.once('style.load', () => renderRouteOnMap(geometry, startCoords, destCoords));
+      return;
+    }
+
+    try {
+      // 1. Add GeoJSON Source
+      state.map.addSource(ROUTE_SOURCE_ID, {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: {},
+          geometry: geometry
+        }
+      });
+
+      // 2. High-contrast navy casing layer
+      state.map.addLayer({
+        id: ROUTE_CASING_LAYER_ID,
+        type: 'line',
+        source: ROUTE_SOURCE_ID,
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': '#0F1F38',
+          'line-width': 8,
+          'line-opacity': 0.8
+        }
+      });
+
+      // 3. Vibrant brand pink/crimson foreground line layer
+      state.map.addLayer({
+        id: ROUTE_LINE_LAYER_ID,
+        type: 'line',
+        source: ROUTE_SOURCE_ID,
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': '#C94C7A',
+          'line-width': 5,
+          'line-opacity': 0.95
+        }
+      });
+
+      // 4. Fit map viewport so user, destination, and entire route are visible
+      const coords = geometry.coordinates;
+      if (coords && coords.length > 0) {
+        const bounds = coords.reduce((b, c) => b.extend(c), new mapboxgl.LngLatBounds(coords[0], coords[0]));
+        bounds.extend(startCoords);
+        bounds.extend(destCoords);
+
+        state.map.fitBounds(bounds, {
+          padding: { top: 130, bottom: 90, left: 60, right: 60 },
+          maxZoom: 16,
+          duration: 900
+        });
+      }
+    } catch (err) {
+      console.warn("Error rendering route on map", err);
+    }
+  }
+
+  function clearRouteLayersOnly() {
+    if (!state.map) return;
+    try {
+      if (state.map.getLayer(ROUTE_LINE_LAYER_ID)) state.map.removeLayer(ROUTE_LINE_LAYER_ID);
+      if (state.map.getLayer(ROUTE_CASING_LAYER_ID)) state.map.removeLayer(ROUTE_CASING_LAYER_ID);
+      if (state.map.getSource(ROUTE_SOURCE_ID)) state.map.removeSource(ROUTE_SOURCE_ID);
+    } catch (e) {
+      console.warn("Route layers cleanup notice", e);
+    }
+  }
+
+  function clearDirectionsRoute() {
+    clearRouteLayersOnly();
+    state.activeRoute = null;
+
+    // Hide route panel
+    const panel = document.getElementById('route-info-panel');
+    if (panel) panel.classList.add('hidden');
+
+    // Restore floating needs filter
+    const needsCard = document.getElementById('floating-needs-card');
+    if (needsCard) needsCard.classList.remove('hidden');
+
+    // Recenter map smoothly back on user or search center
+    const center = state.userLocation || state.activeSearchCenter;
+    if (center && state.map) {
+      state.map.flyTo({ center: [center.lng, center.lat], zoom: 14.5 });
+    }
+
+    showToast("Route cleared", "info");
+  }
+
+  function switchTravelMode(mode) {
+    state.travelMode = mode;
+
+    const drivingBtn = document.getElementById('mode-driving-btn');
+    const walkingBtn = document.getElementById('mode-walking-btn');
+
+    if (drivingBtn && walkingBtn) {
+      if (mode === 'driving') {
+        drivingBtn.className = "mode-toggle-btn active px-2.5 py-1.5 rounded-lg font-bold bg-[#0F1F38] text-white flex items-center gap-1 transition shadow-sm";
+        walkingBtn.className = "mode-toggle-btn px-2.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 transition";
+      } else {
+        walkingBtn.className = "mode-toggle-btn active px-2.5 py-1.5 rounded-lg font-bold bg-[#0F1F38] text-white flex items-center gap-1 transition shadow-sm";
+        drivingBtn.className = "mode-toggle-btn px-2.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 transition";
+      }
+    }
+
+    // If a route is currently active, recalculate with the new travel mode
+    if (state.activeRoute) {
+      const facility = state.allFacilities.find(f => f.id === state.activeRoute.facilityId);
+      const start = state.userLocation || state.activeSearchCenter;
+      if (facility && start) {
+        calculateAndDisplayRoute(start.lat, start.lng, facility);
+      }
+    }
+  }
+
+  function renderRouteInfoPanel() {
+    const route = state.activeRoute;
+    const panel = document.getElementById('route-info-panel');
+    const needsCard = document.getElementById('floating-needs-card');
+    if (!route || !panel) return;
+
+    // Hide needs card so they don't overlap on mobile/desktop
+    if (needsCard) needsCard.classList.add('hidden');
+
+    // Destination title & address
+    const titleEl = document.getElementById('route-destination-title');
+    const addrEl = document.getElementById('route-destination-address');
+    if (titleEl) titleEl.textContent = `Route to ${route.facilityName}`;
+    if (addrEl) addrEl.textContent = route.facilityAddress;
+
+    // Distance in km
+    const km = (route.distanceMeters / 1000).toFixed(1);
+    const distEl = document.getElementById('route-distance-val');
+    if (distEl) distEl.textContent = `${km} km`;
+
+    // Duration & travel mode label
+    const mins = Math.max(1, Math.round(route.durationSecs / 60));
+    const modeLabel = route.travelMode === 'driving' ? 'by car' : 'on foot';
+    const durEl = document.getElementById('route-duration-val');
+    if (durEl) durEl.textContent = `${mins} min ${modeLabel}`;
+
+    // Highlight active mode button
+    switchTravelMode(route.travelMode);
+
+    panel.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
   }
 
   // --- VERIFY A PLACE INTERACTION ---
@@ -1212,6 +1512,8 @@
     openFacilityDetails,
     closeFacilityDetails,
     getDirections,
+    clearDirectionsRoute,
+    switchTravelMode,
     verifyPlace,
     setRadius,
     toggleNeedFilter,
