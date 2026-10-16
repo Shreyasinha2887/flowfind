@@ -180,7 +180,7 @@
               </h3>
             </div>
           </div>
-          <button onclick="window.FlowFind.clearDirectionsRoute()" 
+          <button id="close-route-x-btn" onclick="window.FlowFind.clearDirectionsRoute()" 
             class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
             title="Close Route">
             <i data-lucide="x" class="w-5 h-5"></i>
@@ -196,11 +196,11 @@
 
           <!-- Travel Mode Switcher: 🚗 Driving vs 🚶 Walking -->
           <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1 text-xs">
-            <button id="mode-driving-btn" onclick="window.FlowFind.switchTravelMode('driving')" 
+            <button id="mode-driving-btn" onclick="window.FlowFind.switchTravelMode('driving', true)" 
               class="mode-toggle-btn active px-2.5 py-1.5 rounded-lg font-bold bg-[#0F1F38] text-white flex items-center gap-1 transition shadow-sm">
               🚗 Driving
             </button>
-            <button id="mode-walking-btn" onclick="window.FlowFind.switchTravelMode('walking')" 
+            <button id="mode-walking-btn" onclick="window.FlowFind.switchTravelMode('walking', true)" 
               class="mode-toggle-btn px-2.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 transition">
               🚶 Walking
             </button>
@@ -213,7 +213,7 @@
             <i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#C94C7A] shrink-0"></i>
             <span id="route-destination-address" class="truncate">Address</span>
           </p>
-          <button onclick="window.FlowFind.clearDirectionsRoute()" 
+          <button id="close-route-action-btn" onclick="window.FlowFind.clearDirectionsRoute()" 
             class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition shrink-0 flex items-center gap-1 text-xs">
             <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
             <span>Close Route</span>

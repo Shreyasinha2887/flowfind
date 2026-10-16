@@ -41,6 +41,8 @@
     // In-App Directions state
     activeRoute: null,
     travelMode: 'driving', // 'driving' or 'walking'
+    currentRouteRequestId: 0,
+    routeAbortController: null,
 
     // Contributor profile & verification stats
     stats: {
@@ -871,7 +873,7 @@
     const destLat = parseFloat(facility.latitude);
     const destLng = parseFloat(facility.longitude);
     if (isNaN(destLat) || isNaN(destLng)) {
-      showToast("Invalid/missing coordinates for this location. Cannot calculate directions.", "error");
+      showToast("Invalid or missing coordinates for this location.", "error");
       return;
     }
 
@@ -882,16 +884,24 @@
     // Close facility details modal so user immediately sees the map
     closeFacilityDetails();
 
+    // Invalidate previous requests and abort any in-flight fetches
+    const requestId = ++state.currentRouteRequestId;
+    if (state.routeAbortController) {
+      try { state.routeAbortController.abort(); } catch (_) {}
+    }
+    state.routeAbortController = new AbortController();
+
     // 1. Ask for user's current location using browser Geolocation API
     if (!navigator.geolocation) {
       showToast("Geolocation is not supported by your browser.", "error");
       return;
     }
 
-    showToast("📍 Requesting current location for route...", "info");
-
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        // If route request was cancelled or replaced while waiting for GPS, ignore
+        if (requestId !== state.currentRouteRequestId) return;
+
         const userLat = pos.coords.latitude;
         const userLng = pos.coords.longitude;
 
@@ -907,17 +917,19 @@
         updateUserMarker();
 
         // Calculate and render route directly on FlowFind map
-        calculateAndDisplayRoute(userLat, userLng, facility);
+        calculateAndDisplayRoute(userLat, userLng, facility, requestId);
       },
       (err) => {
+        // If route request was cancelled while waiting for GPS, ignore
+        if (requestId !== state.currentRouteRequestId) return;
+
         console.warn("Directions geolocation error", err);
         if (err.code === err.PERMISSION_DENIED) {
           showToast("Location permission is required to calculate directions. Please enable location access and try again.", "error");
         } else {
-          // If actual GPS is unavailable but we have an active search location, use that with notice
+          // If actual GPS is unavailable but we have an active search location, use that with fallback
           if (state.activeSearchCenter) {
-            showToast("Using detected search location for directions.", "info");
-            calculateAndDisplayRoute(state.activeSearchCenter.lat, state.activeSearchCenter.lng, facility);
+            calculateAndDisplayRoute(state.activeSearchCenter.lat, state.activeSearchCenter.lng, facility, requestId);
           } else {
             showToast("Unable to detect your current location. Please check your device location settings.", "error");
           }
@@ -927,12 +939,12 @@
     );
   }
 
-  async function calculateAndDisplayRoute(startLat, startLng, facility) {
+  async function calculateAndDisplayRoute(startLat, startLng, facility, requestId) {
+    if (requestId && requestId !== state.currentRouteRequestId) return;
+
     const destLat = parseFloat(facility.latitude);
     const destLng = parseFloat(facility.longitude);
     const mode = state.travelMode || 'driving';
-
-    showToast(`Calculating ${mode} route to ${facility.name}...`, "info");
 
     // Profile: mapbox/driving or mapbox/walking
     const profile = mode === 'walking' ? 'mapbox/walking' : 'mapbox/driving';
@@ -941,7 +953,9 @@
     let routeData = null;
 
     try {
-      const resp = await fetch(mapboxUrl);
+      const resp = await fetch(mapboxUrl, {
+        signal: state.routeAbortController?.signal
+      });
       if (resp.ok) {
         const data = await resp.json();
         if (data.routes && data.routes.length > 0) {
@@ -951,15 +965,20 @@
         console.warn("Mapbox directions API non-200, trying resilient fallback", resp.status);
       }
     } catch (e) {
+      if (e.name === 'AbortError') return;
       console.warn("Mapbox directions fetch error", e);
     }
+
+    if (requestId && requestId !== state.currentRouteRequestId) return;
 
     // Resilient fallback (OSRM) if token fails or quota reached
     if (!routeData) {
       try {
         const osrmProfile = mode === 'walking' ? 'foot' : 'car';
         const osrmUrl = `https://router.project-osrm.org/route/v1/${osrmProfile}/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson`;
-        const resp2 = await fetch(osrmUrl);
+        const resp2 = await fetch(osrmUrl, {
+          signal: state.routeAbortController?.signal
+        });
         if (resp2.ok) {
           const data2 = await resp2.json();
           if (data2.routes && data2.routes.length > 0) {
@@ -967,9 +986,12 @@
           }
         }
       } catch (e2) {
+        if (e2.name === 'AbortError') return;
         console.warn("OSRM directions error", e2);
       }
     }
+
+    if (requestId && requestId !== state.currentRouteRequestId) return;
 
     // If both network requests failed:
     if (!routeData || !routeData.geometry) {
@@ -990,24 +1012,27 @@
     };
 
     // Render directly on Mapbox map
-    renderRouteOnMap(routeData.geometry, [startLng, startLat], [destLng, destLat]);
+    renderRouteOnMap(routeData.geometry, [startLng, startLat], [destLng, destLat], requestId);
 
     // Show Route Information Panel
     renderRouteInfoPanel();
-
-    const km = (routeData.distance / 1000).toFixed(1);
-    showToast(`✓ Route displayed: ${km} km`, "success");
   }
 
-  function renderRouteOnMap(geometry, startCoords, destCoords) {
+  function renderRouteOnMap(geometry, startCoords, destCoords, requestId) {
     if (!state.map) return;
+    if (requestId && requestId !== state.currentRouteRequestId) return;
+    if (!state.activeRoute) return;
 
     // Clean up existing route layers/sources first
     clearRouteLayersOnly();
 
     // Ensure map style is loaded before adding layers
     if (!state.map.isStyleLoaded()) {
-      state.map.once('style.load', () => renderRouteOnMap(geometry, startCoords, destCoords));
+      state.map.once('style.load', () => {
+        if (requestId && requestId !== state.currentRouteRequestId) return;
+        if (!state.activeRoute) return;
+        renderRouteOnMap(geometry, startCoords, destCoords, requestId);
+      });
       return;
     }
 
@@ -1075,38 +1100,50 @@
   function clearRouteLayersOnly() {
     if (!state.map) return;
     try {
-      if (state.map.getLayer(ROUTE_LINE_LAYER_ID)) state.map.removeLayer(ROUTE_LINE_LAYER_ID);
-      if (state.map.getLayer(ROUTE_CASING_LAYER_ID)) state.map.removeLayer(ROUTE_CASING_LAYER_ID);
-      if (state.map.getSource(ROUTE_SOURCE_ID)) state.map.removeSource(ROUTE_SOURCE_ID);
+      if (typeof state.map.getLayer === 'function') {
+        if (state.map.getLayer(ROUTE_LINE_LAYER_ID)) state.map.removeLayer(ROUTE_LINE_LAYER_ID);
+        if (state.map.getLayer(ROUTE_CASING_LAYER_ID)) state.map.removeLayer(ROUTE_CASING_LAYER_ID);
+      }
+      if (typeof state.map.getSource === 'function') {
+        if (state.map.getSource(ROUTE_SOURCE_ID)) state.map.removeSource(ROUTE_SOURCE_ID);
+      }
     } catch (e) {
       console.warn("Route layers cleanup notice", e);
     }
   }
 
   function clearDirectionsRoute() {
-    clearRouteLayersOnly();
+    // 1. Invalidate pending async requests & abort active fetches
+    state.currentRouteRequestId++;
+    if (state.routeAbortController) {
+      try {
+        state.routeAbortController.abort();
+      } catch (_) {}
+      state.routeAbortController = null;
+    }
+
+    // 2. Clear route state
     state.activeRoute = null;
 
-    // Hide route panel
+    // 3. Remove Mapbox route line and casing layers
+    clearRouteLayersOnly();
+
+    // 4. Immediately hide route panel
     const panel = document.getElementById('route-info-panel');
     if (panel) panel.classList.add('hidden');
 
-    // Restore floating needs filter
+    // 5. Restore floating needs filter
     const needsCard = document.getElementById('floating-needs-card');
     if (needsCard) needsCard.classList.remove('hidden');
 
-    // Recenter map smoothly back on user or search center
+    // 6. Recenter map smoothly back on user or search center (without resetting location/search state)
     const center = state.userLocation || state.activeSearchCenter;
     if (center && state.map) {
       state.map.flyTo({ center: [center.lng, center.lat], zoom: 14.5 });
     }
-
-    showToast("Route cleared", "info");
   }
 
-  function switchTravelMode(mode) {
-    state.travelMode = mode;
-
+  function updateTravelModeButtons(mode) {
     const drivingBtn = document.getElementById('mode-driving-btn');
     const walkingBtn = document.getElementById('mode-walking-btn');
 
@@ -1119,13 +1156,24 @@
         drivingBtn.className = "mode-toggle-btn px-2.5 py-1.5 rounded-lg font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1 transition";
       }
     }
+  }
 
-    // If a route is currently active, recalculate with the new travel mode
-    if (state.activeRoute) {
+  function switchTravelMode(mode, fromUserClick = false) {
+    const prevMode = state.travelMode;
+    state.travelMode = mode;
+    updateTravelModeButtons(mode);
+
+    // If a route is active, user clicked to change mode, and mode actually changed:
+    if (fromUserClick && state.activeRoute && prevMode !== mode) {
       const facility = state.allFacilities.find(f => f.id === state.activeRoute.facilityId);
       const start = state.userLocation || state.activeSearchCenter;
       if (facility && start) {
-        calculateAndDisplayRoute(start.lat, start.lng, facility);
+        const requestId = ++state.currentRouteRequestId;
+        if (state.routeAbortController) {
+          try { state.routeAbortController.abort(); } catch (_) {}
+        }
+        state.routeAbortController = new AbortController();
+        calculateAndDisplayRoute(start.lat, start.lng, facility, requestId);
       }
     }
   }
@@ -1156,8 +1204,8 @@
     const durEl = document.getElementById('route-duration-val');
     if (durEl) durEl.textContent = `${mins} min ${modeLabel}`;
 
-    // Highlight active mode button
-    switchTravelMode(route.travelMode);
+    // Update active mode button styling only (WITHOUT re-triggering calculation)
+    updateTravelModeButtons(route.travelMode);
 
     panel.classList.remove('hidden');
     if (window.lucide) lucide.createIcons();
@@ -1191,7 +1239,6 @@
 
     renderFacilityCards();
     renderMapMarkers();
-    showToast(`Radius set to ${km} km`, "info");
   }
 
   // --- IN-MAP "WHAT DO YOU NEED RIGHT NOW?" FILTER ---
@@ -1218,7 +1265,6 @@
 
     renderFacilityCards();
     renderMapMarkers();
-    showToast("Cleared amenity filters", "info");
   }
 
   // --- SEARCH LOCATION (MANUAL AUTOCOMPLETE) ---
@@ -1378,9 +1424,27 @@
   }
 
   // --- TOAST NOTIFICATIONS ---
+  let lastToastMessage = '';
+  let lastToastTime = 0;
+
   function showToast(message, type = 'info') {
+    if (!message) return;
+
+    // Deduplication / Debouncing: suppress identical messages within 2.5s
+    const now = Date.now();
+    if (message === lastToastMessage && (now - lastToastTime) < 2500) {
+      return;
+    }
+    lastToastMessage = message;
+    lastToastTime = now;
+
     const container = document.getElementById('toast-container');
     if (!container) return;
+
+    // Limit active visible toasts to 2 to eliminate screen flooding
+    while (container.children.length >= 2) {
+      container.removeChild(container.firstChild);
+    }
 
     const toast = document.createElement('div');
     const bgColors = {
@@ -1389,26 +1453,39 @@
       info: 'bg-[#0F1F38] text-white border-pink-400'
     };
 
-    toast.className = `toast-alert flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs font-semibold ${bgColors[type] || bgColors.info}`;
+    toast.className = `toast-alert flex items-center gap-2.5 px-4 py-2.5 rounded-2xl shadow-xl border text-xs font-semibold ${bgColors[type] || bgColors.info} transition-all duration-300 ease-out`;
     toast.innerHTML = `
-      <span class="w-2 h-2 rounded-full ${type === 'success' ? 'bg-[#F58DB5]' : 'bg-white'}"></span>
+      <span class="w-2 h-2 rounded-full shrink-0 ${type === 'success' ? 'bg-[#F58DB5]' : (type === 'error' ? 'bg-rose-400' : 'bg-white')}"></span>
       <span class="flex-1">${message}</span>
-      <button class="opacity-70 hover:opacity-100 ml-2 text-xs">✕</button>
+      <button class="opacity-70 hover:opacity-100 ml-2 text-xs shrink-0 p-1" title="Dismiss">✕</button>
     `;
 
-    toast.querySelector('button').addEventListener('click', () => toast.remove());
+    toast.querySelector('button').addEventListener('click', () => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(-10px)';
+      setTimeout(() => toast.remove(), 250);
+    });
+
     container.appendChild(toast);
 
     setTimeout(() => {
-      toast.style.opacity = '0';
-      toast.style.transform = 'translateY(-10px)';
-      toast.style.transition = 'all 0.3s ease';
-      setTimeout(() => toast.remove(), 300);
-    }, 4000);
+      if (toast.parentNode) {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-10px)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }
+    }, 2600);
   }
 
   // --- EVENT LISTENERS ---
   function setupEventListeners() {
+    // 0. Route Close buttons
+    const closeRouteX = document.getElementById('close-route-x-btn');
+    if (closeRouteX) closeRouteX.addEventListener('click', clearDirectionsRoute);
+    const closeRouteBtn = document.getElementById('close-route-action-btn');
+    if (closeRouteBtn) closeRouteBtn.addEventListener('click', clearDirectionsRoute);
+
     // 1. Primary CTA: "📍 Use my current location"
     const useLocBtn = document.getElementById('hero-use-location-btn');
     if (useLocBtn) {
@@ -1420,7 +1497,6 @@
       mapCenterBtn.addEventListener('click', () => {
         if (state.userLocation && state.map) {
           state.map.flyTo({ center: [state.userLocation.lng, state.userLocation.lat], zoom: 15 });
-          showToast("Centered on your location", "info");
         } else {
           requestUserLocation();
         }
