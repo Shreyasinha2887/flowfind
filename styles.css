@@ -258,3 +258,39 @@ h1, h2, h3, h4, .brand-font {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Destination Marker Pin */
+.mapbox-destination-marker {
+  cursor: pointer;
+  z-index: 1000;
+}
+.dest-pin-bubble {
+  width: 36px;
+  height: 36px;
+  background: #0F1F38;
+  border: 2.5px solid #F58DB5;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(15, 31, 56, 0.35);
+  animation: pulse-dest 1.5s ease-in-out infinite alternate;
+}
+.dest-pin-icon {
+  transform: rotate(45deg);
+  font-size: 15px;
+}
+@keyframes pulse-dest {
+  0% { transform: rotate(-45deg) scale(1); }
+  100% { transform: rotate(-45deg) scale(1.12); }
+}
+
+/* Navigation Steps */
+.nav-step-item {
+  transition: background-color 0.15s ease;
+}
+.nav-step-item:hover {
+  background-color: #F8FAFC;
+}
+

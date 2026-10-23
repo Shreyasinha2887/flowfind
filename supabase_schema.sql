@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS verifications (
   user_id VARCHAR(255) NOT NULL,
   status VARCHAR(50) NOT NULL DEFAULT 'confirmed',
   notes TEXT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_place_user UNIQUE (place_id, user_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_verifications_place ON verifications (place_id);

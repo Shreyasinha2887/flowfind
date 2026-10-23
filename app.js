@@ -33,16 +33,19 @@
     map: null,
     markers: [],
     userMarker: null,
+    destinationMarker: null,
     mapboxToken: (typeof VITE_MAPBOX_TOKEN !== 'undefined' ? VITE_MAPBOX_TOKEN : null) || 
                  localStorage.getItem('VITE_MAPBOX_TOKEN') || 
                  'pk.eyJ1IjoicHJvdG90eXBlLXVzZXIiLCJhIjoiY2x6cndnMWV1MDQ0ZDJrcTYzdXhwdHJrMCJ9.demo_token_fallback',
     mapInitialized: false,
+    fallbackStyleLoaded: false,
 
     // In-App Directions state
     activeRoute: null,
     travelMode: 'driving', // 'driving' or 'walking'
     currentRouteRequestId: 0,
     routeAbortController: null,
+    stepsExpanded: true,
 
     // Contributor profile & verification stats
     stats: {
@@ -50,6 +53,7 @@
       placesAdded: 3,
       helpfulVotes: 48
     },
+    userVerifiedPlaceIds: [],
     userContributions: []
   };
 
@@ -100,9 +104,17 @@
       if (storedStats) {
         state.stats = JSON.parse(storedStats);
       }
+
+      const storedVerifications = localStorage.getItem('flowfind_verified_places');
+      if (storedVerifications) {
+        state.userVerifiedPlaceIds = JSON.parse(storedVerifications);
+      } else {
+        state.userVerifiedPlaceIds = [];
+      }
     } catch (e) {
       console.warn("Could not load stored data, defaulting to Bhubaneswar dataset", e);
       state.allFacilities = [...window.BHUBANESWAR_FACILITIES];
+      state.userVerifiedPlaceIds = [];
     }
   }
 
@@ -110,6 +122,7 @@
     try {
       localStorage.setItem('flowfind_custom_places', JSON.stringify(state.allFacilities));
       localStorage.setItem('flowfind_stats', JSON.stringify(state.stats));
+      localStorage.setItem('flowfind_verified_places', JSON.stringify(state.userVerifiedPlaceIds));
     } catch (e) {
       console.warn("Storage error", e);
     }
@@ -310,12 +323,36 @@
     };
   }
 
+  const CARTO_POSITRON_STYLE = {
+    version: 8,
+    sources: {
+      'carto-tiles': {
+        type: 'raster',
+        tiles: [
+          'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+          'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+          'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'
+        ],
+        tileSize: 256,
+        attribution: '&copy; OpenStreetMap contributors, &copy; CARTO'
+      }
+    },
+    layers: [{
+      id: 'carto-tiles-layer',
+      type: 'raster',
+      source: 'carto-tiles',
+      minzoom: 0,
+      maxzoom: 20
+    }]
+  };
+
   // --- MAPBOX GL JS INITIALIZATION ---
   function initMapboxMap() {
     const mapContainer = document.getElementById('mapbox-map');
     if (!mapContainer || state.map) return;
 
     const center = state.activeSearchCenter || state.userLocation || { lat: 20.2682, lng: 85.8436 };
+    const hasCustomMapboxToken = Boolean(state.mapboxToken && !state.mapboxToken.includes('demo_token_fallback'));
 
     try {
       if (typeof mapboxgl === 'undefined') {
@@ -324,36 +361,22 @@
 
       mapboxgl.accessToken = state.mapboxToken;
 
-      // Attempt Mapbox GL initialization
+      // Use standard Mapbox style if valid token exists, otherwise start directly with high-performance Carto Positron
+      const initialStyle = hasCustomMapboxToken ? 'mapbox://styles/mapbox/light-v11' : CARTO_POSITRON_STYLE;
+
       state.map = new mapboxgl.Map({
         container: 'mapbox-map',
-        style: 'mapbox://styles/mapbox/light-v11', // Clean healthcare & civic style
+        style: initialStyle,
         center: [center.lng, center.lat],
         zoom: 14.2
       });
 
-      // Handle Mapbox load errors gracefully by falling back to standard vector/carto style
+      // Handle Mapbox authorization or style errors gracefully with a single fallback
       state.map.on('error', (e) => {
-        console.warn("Mapbox style error, loading fallback vector tileset", e);
-        if (e.error && (e.error.status === 401 || e.error.status === 403)) {
-          state.map.setStyle({
-            version: 8,
-            sources: {
-              'osm-tiles': {
-                type: 'raster',
-                tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-                tileSize: 256,
-                attribution: '&copy; OpenStreetMap Contributors'
-              }
-            },
-            layers: [{
-              id: 'osm-tiles-layer',
-              type: 'raster',
-              source: 'osm-tiles',
-              minzoom: 0,
-              maxzoom: 19
-            }]
-          });
+        if (!state.fallbackStyleLoaded && e.error && (e.error.status === 401 || e.error.status === 403)) {
+          state.fallbackStyleLoaded = true;
+          console.warn("Mapbox style error, loading resilient Carto Positron style");
+          state.map.setStyle(CARTO_POSITRON_STYLE);
         }
       });
 
@@ -363,9 +386,20 @@
         renderMapMarkers();
       });
 
+      state.map.on('style.load', () => {
+        // If an active route was requested, re-attach layers on style load
+        if (state.activeRoute) {
+          renderRouteOnMap(
+            state.activeRoute.geometry,
+            state.activeRoute.startCoords,
+            state.activeRoute.destCoords,
+            state.activeRoute.requestId
+          );
+        }
+      });
+
     } catch (err) {
       console.warn("Mapbox GL init error, using resilient fallback", err);
-      // Fallback leaflet/canvas if WebGL unsupported
     }
   }
 
@@ -687,6 +721,7 @@
     const fac = facility.facilities;
     const isVerified = facility.verification_status === 'verified';
     const isDemo = facility.data_status === 'demo';
+    const isVerifiedByUser = state.userVerifiedPlaceIds.includes(facility.id);
 
     container.innerHTML = `
       <!-- Header -->
@@ -824,11 +859,18 @@
             </p>
           </div>
 
-          <button onclick="window.FlowFind.verifyPlace('${facility.id}')" 
-            class="px-4 py-2 bg-white hover:bg-pink-50 text-[#C94C7A] border border-[#F9A8C7] rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
-            <i data-lucide="check" class="w-3.5 h-3.5"></i>
-            Verify this place
-          </button>
+          ${isVerifiedByUser ? `
+            <button class="px-4 py-2 bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 cursor-default" title="You have already verified this facility" disabled>
+              <i data-lucide="check-check" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span>Verified by you</span>
+            </button>
+          ` : `
+            <button onclick="window.FlowFind.verifyPlace('${facility.id}')" 
+              class="px-4 py-2 bg-white hover:bg-pink-50 text-[#C94C7A] border border-[#F9A8C7] rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+              Verify this place
+            </button>
+          `}
         </div>
       </div>
 
@@ -946,37 +988,37 @@
     const destLng = parseFloat(facility.longitude);
     const mode = state.travelMode || 'driving';
 
-    // Profile: mapbox/driving or mapbox/walking
-    const profile = mode === 'walking' ? 'mapbox/walking' : 'mapbox/driving';
-    const mapboxUrl = `https://api.mapbox.com/directions/v5/${profile}/${startLng},${startLat};${destLng},${destLat}?geometries=geojson&overview=full&access_token=${state.mapboxToken}`;
-
     let routeData = null;
 
-    try {
-      const resp = await fetch(mapboxUrl, {
-        signal: state.routeAbortController?.signal
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data.routes && data.routes.length > 0) {
-          routeData = data.routes[0];
+    // Tier 1: Mapbox Directions API (when valid custom token is provided)
+    if (state.mapboxToken && !state.mapboxToken.includes('demo_token_fallback')) {
+      try {
+        const profile = mode === 'walking' ? 'mapbox/walking' : 'mapbox/driving';
+        const mapboxUrl = `https://api.mapbox.com/directions/v5/${profile}/${startLng},${startLat};${destLng},${destLat}?geometries=geojson&overview=full&steps=true&access_token=${state.mapboxToken}`;
+        const resp = await fetch(mapboxUrl, {
+          signal: state.routeAbortController?.signal
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.routes && data.routes.length > 0) {
+            routeData = data.routes[0];
+          }
         }
-      } else {
-        console.warn("Mapbox directions API non-200, trying resilient fallback", resp.status);
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+        console.warn("Mapbox directions fetch error", e);
       }
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-      console.warn("Mapbox directions fetch error", e);
     }
 
     if (requestId && requestId !== state.currentRouteRequestId) return;
 
-    // Resilient fallback (OSRM) if token fails or quota reached
+    // Tier 2: Resilient primary OpenStreetMap / OSRM routing engine
     if (!routeData) {
       try {
-        const osrmProfile = mode === 'walking' ? 'foot' : 'car';
-        const osrmUrl = `https://router.project-osrm.org/route/v1/${osrmProfile}/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson`;
-        const resp2 = await fetch(osrmUrl, {
+        const osrmProfile = mode === 'walking' ? 'foot' : 'driving';
+        const mirrorProfile = osrmProfile === 'foot' ? 'foot' : 'car';
+        const osmUrl = `https://routing.openstreetmap.de/routed-${mirrorProfile}/route/v1/${osrmProfile}/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
+        const resp2 = await fetch(osmUrl, {
           signal: state.routeAbortController?.signal
         });
         if (resp2.ok) {
@@ -987,44 +1029,96 @@
         }
       } catch (e2) {
         if (e2.name === 'AbortError') return;
-        console.warn("OSRM directions error", e2);
+        console.warn("Primary OSM routing error", e2);
       }
     }
 
     if (requestId && requestId !== state.currentRouteRequestId) return;
 
-    // If both network requests failed:
+    // Tier 3: Secondary public OSRM fallback
+    if (!routeData) {
+      try {
+        const osrmProfile = mode === 'walking' ? 'foot' : 'driving';
+        const osrmUrl = `https://router.project-osrm.org/route/v1/${osrmProfile}/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
+        const resp3 = await fetch(osrmUrl, {
+          signal: state.routeAbortController?.signal
+        });
+        if (resp3.ok) {
+          const data3 = await resp3.json();
+          if (data3.routes && data3.routes.length > 0) {
+            routeData = data3.routes[0];
+          }
+        }
+      } catch (e3) {
+        if (e3.name === 'AbortError') return;
+        console.warn("OSRM directions error", e3);
+      }
+    }
+
+    if (requestId && requestId !== state.currentRouteRequestId) return;
+
+    // If all routing endpoints failed:
     if (!routeData || !routeData.geometry) {
-      showToast("Unable to calculate the route right now. Please try again.", "error");
+      showToast("Unable to calculate road route right now. Please try again.", "error");
       return;
     }
 
+    const steps = (routeData.legs && routeData.legs[0] && routeData.legs[0].steps) || [];
+
     state.activeRoute = {
+      requestId: requestId,
       facilityId: facility.id,
       facilityName: facility.name,
       facilityAddress: facility.address,
+      startName: state.userLocation?.name || "Your Location",
       startCoords: [startLng, startLat],
       destCoords: [destLng, destLat],
       distanceMeters: routeData.distance,
       durationSecs: routeData.duration,
       travelMode: mode,
-      geometry: routeData.geometry
+      geometry: routeData.geometry,
+      steps: steps
     };
 
     // Render directly on Mapbox map
     renderRouteOnMap(routeData.geometry, [startLng, startLat], [destLng, destLat], requestId);
 
-    // Show Route Information Panel
+    // Show Route Information Panel with turn-by-turn directions
     renderRouteInfoPanel();
+  }
+
+  function updateDestinationMarker(destCoords, facilityName) {
+    if (!state.map) return;
+    if (state.destinationMarker) {
+      state.destinationMarker.remove();
+      state.destinationMarker = null;
+    }
+    if (!destCoords) return;
+
+    const el = document.createElement('div');
+    el.className = 'mapbox-destination-marker';
+    el.innerHTML = `
+      <div class="dest-pin-bubble" title="Destination: ${facilityName || 'Selected Facility'}">
+        <span class="dest-pin-icon">🏁</span>
+      </div>
+    `;
+
+    state.destinationMarker = new mapboxgl.Marker({ element: el, anchor: 'bottom' })
+      .setLngLat(destCoords)
+      .setPopup(
+        new mapboxgl.Popup({ offset: 25 }).setHTML(`
+          <div class="p-2 text-xs font-semibold text-slate-800">
+            🏁 Destination: ${facilityName || 'Selected Facility'}
+          </div>
+        `)
+      )
+      .addTo(state.map);
   }
 
   function renderRouteOnMap(geometry, startCoords, destCoords, requestId) {
     if (!state.map) return;
     if (requestId && requestId !== state.currentRouteRequestId) return;
     if (!state.activeRoute) return;
-
-    // Clean up existing route layers/sources first
-    clearRouteLayersOnly();
 
     // Ensure map style is loaded before adding layers
     if (!state.map.isStyleLoaded()) {
@@ -1037,49 +1131,62 @@
     }
 
     try {
-      // 1. Add GeoJSON Source
-      state.map.addSource(ROUTE_SOURCE_ID, {
-        type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: {},
-          geometry: geometry
-        }
-      });
+      const geojsonData = {
+        type: 'Feature',
+        properties: {},
+        geometry: geometry
+      };
+
+      const existingSource = state.map.getSource(ROUTE_SOURCE_ID);
+      if (existingSource) {
+        existingSource.setData(geojsonData);
+      } else {
+        state.map.addSource(ROUTE_SOURCE_ID, {
+          type: 'geojson',
+          data: geojsonData
+        });
+      }
 
       // 2. High-contrast navy casing layer
-      state.map.addLayer({
-        id: ROUTE_CASING_LAYER_ID,
-        type: 'line',
-        source: ROUTE_SOURCE_ID,
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round'
-        },
-        paint: {
-          'line-color': '#0F1F38',
-          'line-width': 8,
-          'line-opacity': 0.8
-        }
-      });
+      if (!state.map.getLayer(ROUTE_CASING_LAYER_ID)) {
+        state.map.addLayer({
+          id: ROUTE_CASING_LAYER_ID,
+          type: 'line',
+          source: ROUTE_SOURCE_ID,
+          layout: {
+            'line-join': 'round',
+            'line-cap': 'round'
+          },
+          paint: {
+            'line-color': '#0F1F38',
+            'line-width': 8,
+            'line-opacity': 0.85
+          }
+        });
+      }
 
       // 3. Vibrant brand pink/crimson foreground line layer
-      state.map.addLayer({
-        id: ROUTE_LINE_LAYER_ID,
-        type: 'line',
-        source: ROUTE_SOURCE_ID,
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round'
-        },
-        paint: {
-          'line-color': '#C94C7A',
-          'line-width': 5,
-          'line-opacity': 0.95
-        }
-      });
+      if (!state.map.getLayer(ROUTE_LINE_LAYER_ID)) {
+        state.map.addLayer({
+          id: ROUTE_LINE_LAYER_ID,
+          type: 'line',
+          source: ROUTE_SOURCE_ID,
+          layout: {
+            'line-join': 'round',
+            'line-cap': 'round'
+          },
+          paint: {
+            'line-color': '#C94C7A',
+            'line-width': 5,
+            'line-opacity': 0.95
+          }
+        });
+      }
 
-      // 4. Fit map viewport so user, destination, and entire route are visible
+      // 4. Update destination marker
+      updateDestinationMarker(destCoords, state.activeRoute.facilityName);
+
+      // 5. Fit map viewport so user, destination, and entire route are visible
       const coords = geometry.coordinates;
       if (coords && coords.length > 0) {
         const bounds = coords.reduce((b, c) => b.extend(c), new mapboxgl.LngLatBounds(coords[0], coords[0]));
@@ -1087,9 +1194,9 @@
         bounds.extend(destCoords);
 
         state.map.fitBounds(bounds, {
-          padding: { top: 130, bottom: 90, left: 60, right: 60 },
-          maxZoom: 16,
-          duration: 900
+          padding: { top: 230, bottom: 90, left: 70, right: 70 },
+          maxZoom: 16.5,
+          duration: 800
         });
       }
     } catch (err) {
@@ -1108,7 +1215,15 @@
         if (state.map.getSource(ROUTE_SOURCE_ID)) state.map.removeSource(ROUTE_SOURCE_ID);
       }
     } catch (e) {
-      console.warn("Route layers cleanup notice", e);
+      const src = state.map.getSource && state.map.getSource(ROUTE_SOURCE_ID);
+      if (src && typeof src.setData === 'function') {
+        src.setData({ type: 'FeatureCollection', features: [] });
+      }
+    }
+
+    if (state.destinationMarker) {
+      state.destinationMarker.remove();
+      state.destinationMarker = null;
     }
   }
 
@@ -1125,7 +1240,7 @@
     // 2. Clear route state
     state.activeRoute = null;
 
-    // 3. Remove Mapbox route line and casing layers
+    // 3. Remove Mapbox route line, casing layers, and destination marker
     clearRouteLayersOnly();
 
     // 4. Immediately hide route panel
@@ -1178,6 +1293,88 @@
     }
   }
 
+  function getManeuverIcon(type, modifier, mode) {
+    if (type === 'arrive') return '🏁';
+    if (type === 'depart') return mode === 'walking' ? '🚶' : '🚗';
+    if (modifier) {
+      if (modifier.includes('sharp left')) return '↰';
+      if (modifier.includes('sharp right')) return '↱';
+      if (modifier.includes('slight left')) return '↖';
+      if (modifier.includes('slight right')) return '↗';
+      if (modifier.includes('left')) return '←';
+      if (modifier.includes('right')) return '→';
+      if (modifier.includes('u-turn')) return '↶';
+    }
+    return '↑';
+  }
+
+  function formatNavigationStep(step, index, totalSteps, destinationName, mode) {
+    // If API provided pre-formatted instruction (like Mapbox):
+    if (step.maneuver && step.maneuver.instruction) {
+      return {
+        number: index + 1,
+        instruction: step.maneuver.instruction,
+        distance: step.distance > 0 ? formatDistance(step.distance) : '',
+        icon: getManeuverIcon(step.maneuver.type, step.maneuver.modifier, mode)
+      };
+    }
+
+    const m = step.maneuver || {};
+    const type = m.type || 'turn';
+    const modifier = m.modifier || '';
+    const road = (step.name && step.name.trim() !== '') ? step.name.trim() : '';
+
+    let text = '';
+    if (type === 'depart' || index === 0) {
+      const modeVerb = mode === 'walking' ? 'Walk' : 'Head';
+      text = road ? `${modeVerb} ${modifier ? modifier + ' ' : ''}on ${road}` : `${modeVerb} ${modifier || 'forward'}`;
+    } else if (type === 'arrive' || index === totalSteps - 1) {
+      text = `Arrive at ${destinationName || 'destination'}`;
+    } else if (type === 'turn') {
+      text = `Turn ${modifier || ''} ${road ? 'onto ' + road : ''}`;
+    } else if (type === 'end of road') {
+      text = `At the end of the road, turn ${modifier || ''} ${road ? 'onto ' + road : ''}`;
+    } else if (type === 'new name' || type === 'continue') {
+      text = `Continue ${modifier ? modifier + ' ' : ''}${road ? 'onto ' + road : ''}`;
+    } else if (type === 'roundabout' || type === 'rotary') {
+      text = `Enter roundabout ${road ? 'and take exit onto ' + road : ''}`;
+    } else if (type === 'fork') {
+      text = `Take ${modifier || ''} fork ${road ? 'onto ' + road : ''}`;
+    } else if (type === 'merge') {
+      text = `Merge ${modifier ? modifier + ' ' : ''}${road ? 'onto ' + road : ''}`;
+    } else {
+      text = `${type} ${modifier || ''} ${road ? 'on ' + road : ''}`;
+    }
+
+    text = text.replace(/\s+/g, ' ').trim();
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+
+    return {
+      number: index + 1,
+      instruction: text,
+      distance: step.distance > 0 ? formatDistance(step.distance) : '',
+      icon: getManeuverIcon(type, modifier, mode)
+    };
+  }
+
+  function toggleRouteSteps() {
+    state.stepsExpanded = !state.stepsExpanded;
+    const container = document.getElementById('route-steps-container');
+    const textEl = document.getElementById('toggle-steps-text');
+    const iconEl = document.getElementById('toggle-steps-icon');
+
+    if (container) {
+      container.classList.toggle('hidden', !state.stepsExpanded);
+    }
+    if (textEl) {
+      textEl.textContent = state.stepsExpanded ? 'Hide' : 'Show';
+    }
+    if (iconEl) {
+      iconEl.setAttribute('data-lucide', state.stepsExpanded ? 'chevron-up' : 'chevron-down');
+      if (window.lucide) lucide.createIcons();
+    }
+  }
+
   function renderRouteInfoPanel() {
     const route = state.activeRoute;
     const panel = document.getElementById('route-info-panel');
@@ -1187,9 +1384,11 @@
     // Hide needs card so they don't overlap on mobile/desktop
     if (needsCard) needsCard.classList.add('hidden');
 
-    // Destination title & address
+    // Starting location & Destination
+    const startEl = document.getElementById('route-start-label');
     const titleEl = document.getElementById('route-destination-title');
     const addrEl = document.getElementById('route-destination-address');
+    if (startEl) startEl.textContent = route.startName || "Your Location";
     if (titleEl) titleEl.textContent = `Route to ${route.facilityName}`;
     if (addrEl) addrEl.textContent = route.facilityAddress;
 
@@ -1207,6 +1406,46 @@
     // Update active mode button styling only (WITHOUT re-triggering calculation)
     updateTravelModeButtons(route.travelMode);
 
+    // Populate turn-by-turn steps
+    const stepsContainer = document.getElementById('route-steps-container');
+    const stepsCountEl = document.getElementById('route-steps-count');
+    const rawSteps = route.steps || [];
+
+    if (stepsCountEl) {
+      stepsCountEl.textContent = `${rawSteps.length} steps`;
+    }
+
+    if (stepsContainer) {
+      if (rawSteps.length === 0) {
+        stepsContainer.innerHTML = `
+          <div class="py-2 text-slate-500 text-center italic text-[11px]">
+            Follow map route line to ${route.facilityName}
+          </div>
+        `;
+      } else {
+        const formatted = rawSteps.map((s, idx) => 
+          formatNavigationStep(s, idx, rawSteps.length, route.facilityName, route.travelMode)
+        );
+
+        stepsContainer.innerHTML = formatted.map((item, idx) => {
+          const isLast = idx === formatted.length - 1;
+          return `
+            <div class="nav-step-item py-1.5 px-1 rounded-lg flex items-start gap-2.5">
+              <span class="w-5 h-5 rounded-full ${isLast ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-pink-50 text-[#C94C7A] border-pink-200'} text-[10px] font-bold flex items-center justify-center shrink-0 border mt-0.5">
+                ${item.icon || (idx + 1)}
+              </span>
+              <div class="flex-1 min-w-0">
+                <p class="${isLast ? 'text-emerald-950 font-bold' : 'text-slate-800 font-semibold'} text-xs leading-snug">
+                  ${item.instruction}
+                </p>
+                ${item.distance ? `<span class="text-[10px] text-slate-500 font-medium">${item.distance}</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
     panel.classList.remove('hidden');
     if (window.lucide) lucide.createIcons();
   }
@@ -1216,6 +1455,13 @@
     const facility = state.allFacilities.find(f => f.id === facilityId);
     if (!facility) return;
 
+    // Prevent duplicate verification by the same user to avoid inflating verification counts
+    if (state.userVerifiedPlaceIds.includes(facilityId)) {
+      showToast(`You have already verified ${facility.name}.`, "info");
+      return;
+    }
+
+    state.userVerifiedPlaceIds.push(facilityId);
     facility.verification_status = 'verified';
     facility.last_verified_at = 'Just now';
     facility.verified_users_count = (facility.verified_users_count || 0) + 1;
@@ -1224,7 +1470,7 @@
     saveStoredData();
     renderFacilityCards();
     renderMapMarkers();
-    openFacilityDetails(facilityId); // re-render modal with updated verified badge
+    openFacilityDetails(facilityId); // re-render modal with updated disabled button
 
     showToast(`✓ Thank you! You verified ${facility.name}.`, "success");
   }
@@ -1590,6 +1836,7 @@
     getDirections,
     clearDirectionsRoute,
     switchTravelMode,
+    toggleRouteSteps,
     verifyPlace,
     setRadius,
     toggleNeedFilter,
