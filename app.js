@@ -39,9 +39,17 @@
     markers: [],
     userMarker: null,
     destinationMarker: null,
-    mapboxToken: (typeof VITE_MAPBOX_TOKEN !== 'undefined' ? VITE_MAPBOX_TOKEN : null) || 
-                 localStorage.getItem('VITE_MAPBOX_TOKEN') || 
-                 'pk.eyJ1IjoicHJvdG90eXBlLXVzZXIiLCJhIjoiY2x6cndnMWV1MDQ0ZDJrcTYzdXhwdHJrMCJ9.demo_token_fallback',
+    mapboxToken: (function() {
+      try {
+        const urlP = typeof window !== 'undefined' && window.location ? new URLSearchParams(window.location.search) : null;
+        const qTok = urlP ? (urlP.get('mapbox_token') || urlP.get('token')) : null;
+        const winTok = typeof VITE_MAPBOX_TOKEN !== 'undefined' ? VITE_MAPBOX_TOKEN : (typeof window !== 'undefined' ? window.VITE_MAPBOX_TOKEN : null);
+        const storeTok = typeof localStorage !== 'undefined' ? (localStorage.getItem('VITE_MAPBOX_TOKEN') || localStorage.getItem('mapbox_token')) : null;
+        return qTok || winTok || storeTok || 'pk.eyJ1IjoicHJvdG90eXBlLXVzZXIiLCJhIjoiY2x6cndnMWV1MDQ0ZDJrcTYzdXhwdHJrMCJ9.demo_token_fallback';
+      } catch (_) {
+        return 'pk.eyJ1IjoicHJvdG90eXBlLXVzZXIiLCJhIjoiY2x6cndnMWV1MDQ0ZDJrcTYzdXhwdHJrMCJ9.demo_token_fallback';
+      }
+    })(),
     mapInitialized: false,
     fallbackStyleLoaded: false,
 
@@ -211,20 +219,6 @@
     }
 
     updateFacilitiesDistances();
-
-    // Auto-adjust radius if current radius has 0 results but closer ones exist within 5, 10, or 20 km
-    const radiusMeters = state.selectedRadiusKm * 1000;
-    const withinRadius = state.allFacilities.filter(f => f.distanceMeters <= radiusMeters);
-    if (withinRadius.length === 0 && state.allFacilities.length > 0) {
-      const closest = state.allFacilities[0];
-      if (closest && closest.distanceMeters <= 5000 && state.selectedRadiusKm < 5) {
-        setRadius(5);
-      } else if (closest && closest.distanceMeters <= 10000 && state.selectedRadiusKm < 10) {
-        setRadius(10);
-      } else if (closest && closest.distanceMeters <= 20000 && state.selectedRadiusKm < 20) {
-        setRadius(20);
-      }
-    }
   }
 
   // --- GEOLOCATION API: WHERE AM I? ---
@@ -269,10 +263,12 @@
           ensureFacilitiesForLocation(lat, lng, cityName);
           updateLocationBanner(cityName);
           
+          clearDirectionsRoute();
+          
           if (state.map) {
-            state.map.flyTo({ center: [lng, lat], zoom: 14.5 });
             updateUserMarker();
             renderMapMarkers();
+            syncMapViewportWithRadius();
           } else {
             initMapboxMap();
           }
@@ -295,8 +291,10 @@
 
   async function reverseGeocode(lat, lng) {
     try {
+      const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(3500) : null;
       const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
-        headers: { 'Accept': 'application/json' }
+        headers: { 'Accept': 'application/json' },
+        signal: signal || undefined
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -562,26 +560,26 @@
     };
   }
 
-  const CARTO_POSITRON_STYLE = {
+  const RESILIENT_MAP_STYLE = {
     version: 8,
     sources: {
-      'carto-tiles': {
+      'osm-raster-tiles': {
         type: 'raster',
         tiles: [
-          'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
-          'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
-          'https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'
+          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+          'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'
         ],
         tileSize: 256,
-        attribution: '&copy; OpenStreetMap contributors, &copy; CARTO'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
       }
     },
     layers: [{
-      id: 'carto-tiles-layer',
+      id: 'osm-raster-layer',
       type: 'raster',
-      source: 'carto-tiles',
+      source: 'osm-raster-tiles',
       minzoom: 0,
-      maxzoom: 20
+      maxzoom: 19
     }]
   };
 
@@ -591,7 +589,11 @@
     if (!mapContainer || state.map) return;
 
     const center = state.activeSearchCenter || state.userLocation || { lat: 20.2682, lng: 85.8436 };
-    const hasCustomMapboxToken = Boolean(state.mapboxToken && !state.mapboxToken.includes('demo_token_fallback'));
+    const hasCustomMapboxToken = Boolean(
+      state.mapboxToken && 
+      state.mapboxToken.startsWith('pk.') && 
+      !state.mapboxToken.includes('demo_token_fallback')
+    );
 
     try {
       if (typeof mapboxgl === 'undefined') {
@@ -600,8 +602,8 @@
 
       mapboxgl.accessToken = state.mapboxToken;
 
-      // Use standard Mapbox style if valid token exists, otherwise start directly with high-performance Carto Positron
-      const initialStyle = hasCustomMapboxToken ? 'mapbox://styles/mapbox/light-v11' : CARTO_POSITRON_STYLE;
+      // Use standard Mapbox vector style if custom valid token exists, otherwise start with high-performance OSM raster style
+      const initialStyle = hasCustomMapboxToken ? 'mapbox://styles/mapbox/light-v11' : RESILIENT_MAP_STYLE;
 
       state.map = new mapboxgl.Map({
         container: 'mapbox-map',
@@ -610,22 +612,43 @@
         zoom: 14.2
       });
 
-      // Handle Mapbox authorization or style errors gracefully with a single fallback
+      // Handle Mapbox authorization or style errors gracefully with resilient raster fallback
       state.map.on('error', (e) => {
-        if (!state.fallbackStyleLoaded && e.error && (e.error.status === 401 || e.error.status === 403)) {
+        const errObj = e && (e.error || e);
+        const errMsg = String((errObj && (errObj.message || errObj.toString())) || '');
+        const status = (errObj && errObj.status) || (e && e.status);
+        const isAuthOrStyleError = status === 401 || status === 403 || status === 404 || 
+                                   errMsg.toLowerCase().includes('unauthorized') || 
+                                   errMsg.toLowerCase().includes('forbidden') || 
+                                   errMsg.toLowerCase().includes('style') || 
+                                   errMsg.toLowerCase().includes('token') ||
+                                   errMsg.toLowerCase().includes('failed to fetch');
+
+        if (!state.fallbackStyleLoaded && isAuthOrStyleError) {
           state.fallbackStyleLoaded = true;
-          console.warn("Mapbox style error, loading resilient Carto Positron style");
-          state.map.setStyle(CARTO_POSITRON_STYLE);
+          console.warn("Mapbox style/token error caught, loading resilient open map style:", errMsg);
+          try {
+            state.map.setStyle(RESILIENT_MAP_STYLE);
+          } catch (styleErr) {
+            console.warn("Error setting fallback style", styleErr);
+          }
         }
       });
 
       state.map.on('load', () => {
         state.mapInitialized = true;
+        if (state.map) state.map.resize();
         updateUserMarker();
         renderMapMarkers();
       });
 
+      state.map.once('idle', () => {
+        if (state.map) state.map.resize();
+      });
+
       state.map.on('style.load', () => {
+        updateUserMarker();
+        renderMapMarkers();
         // If an active route was requested, re-attach layers on style load
         if (state.activeRoute) {
           renderRouteOnMap(
@@ -635,6 +658,14 @@
             state.activeRoute.requestId
           );
         }
+      });
+
+      // Scheduled container size synchronizations to handle DOM/CSS reflows
+      setTimeout(() => { if (state.map) state.map.resize(); }, 150);
+      setTimeout(() => { if (state.map) state.map.resize(); }, 600);
+
+      window.addEventListener('resize', () => {
+        if (state.map) state.map.resize();
       });
 
     } catch (err) {
@@ -678,7 +709,11 @@
     const { exactMatches, alternatives, hasRequirements } = getFilteredFacilities();
     const facilitiesToShow = (hasRequirements && exactMatches.length === 0) ? alternatives : exactMatches;
 
-    facilitiesToShow.forEach(f => {
+    // Strict Haversine radius filter: NEVER render a marker if distance exceeds selected radius
+    const maxRadiusMeters = state.selectedRadiusKm * 1000;
+    const strictlyWithinRadius = facilitiesToShow.filter(f => f.distanceMeters <= maxRadiusMeters);
+
+    strictlyWithinRadius.forEach(f => {
       const fac = f.facilities;
       
       // Determine primary pin color based on main facility
@@ -846,8 +881,14 @@
 
       if (alternatives.length === 0) {
         altHtml += `
-          <div class="text-center py-8 px-4 bg-white rounded-2xl border border-dashed border-slate-200">
-            <p class="text-xs text-slate-500">No facilities found within ${state.selectedRadiusKm} km. Try expanding your search radius.</p>
+          <div class="text-center py-8 px-4 bg-white rounded-2xl border border-dashed border-slate-200 animate-fade-in">
+            <h3 class="font-bold text-slate-800 text-sm">No facilities found within ${state.selectedRadiusKm} km.</h3>
+            <p class="text-xs text-slate-500 mt-1 mb-3 leading-relaxed">Try increasing your search radius to discover more nearby facilities.</p>
+            <button onclick="window.FlowFind.expandRadius()" 
+              class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition shadow-sm inline-flex items-center gap-1.5">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-[#F58DB5]"></i>
+              <span>Expand Search Radius</span>
+            </button>
           </div>
         `;
       } else {
@@ -866,13 +907,18 @@
           <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2.5">
             <i data-lucide="map-pin-off" class="w-6 h-6"></i>
           </div>
-          <h3 class="font-bold text-slate-800 text-sm">No facilities within ${state.selectedRadiusKm} km</h3>
-          <p class="text-xs text-slate-500 mt-1 mb-4">Expand your search radius to find nearby facilities in surrounding areas.</p>
+          <h3 class="font-bold text-slate-800 text-sm">No facilities found within ${state.selectedRadiusKm} km.</h3>
+          <p class="text-xs text-slate-500 mt-1 mb-4 leading-relaxed">Try increasing your search radius to discover more nearby facilities.</p>
           <div class="flex flex-wrap items-center justify-center gap-2">
-            ${state.selectedRadiusKm < 5 ? `<button onclick="window.FlowFind.setRadius(5)" class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition">Expand to 5 km</button>` : ''}
-            ${state.selectedRadiusKm < 10 ? `<button onclick="window.FlowFind.setRadius(10)" class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition">Expand to 10 km</button>` : ''}
-            ${state.selectedRadiusKm < 20 ? `<button onclick="window.FlowFind.setRadius(20)" class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition">Expand to 20 km</button>` : ''}
-            <button onclick="window.FlowFind.clearNeedsFilters()" class="px-3.5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition">Clear filters</button>
+            <button onclick="window.FlowFind.expandRadius()" 
+              class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition shadow-sm flex items-center gap-1.5">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-[#F58DB5]"></i>
+              <span>Expand Search Radius</span>
+            </button>
+            <button onclick="window.FlowFind.clearNeedsFilters()" 
+              class="px-3.5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition">
+              Clear filters
+            </button>
           </div>
         </div>
       `;
@@ -1441,6 +1487,9 @@
     }
 
     try {
+      // Synchronize map dimensions before drawing route
+      state.map.resize();
+
       const geojsonData = {
         type: 'Feature',
         properties: {},
@@ -1496,17 +1545,33 @@
       // 4. Update destination marker
       updateDestinationMarker(destCoords, state.activeRoute.facilityName);
 
-      // 5. Fit map viewport so user, destination, and entire route are visible
+      // 5. Fit map viewport so user, destination, and entire route are visible with safe dynamic padding
       const coords = geometry.coordinates;
       if (coords && coords.length > 0) {
-        const bounds = coords.reduce((b, c) => b.extend(c), new mapboxgl.LngLatBounds(coords[0], coords[0]));
-        bounds.extend(startCoords);
-        bounds.extend(destCoords);
+        const bounds = new mapboxgl.LngLatBounds(startCoords, startCoords);
+        coords.forEach(c => {
+          if (Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])) {
+            bounds.extend(c);
+          }
+        });
+
+        if (Array.isArray(destCoords) && Number.isFinite(destCoords[0]) && Number.isFinite(destCoords[1])) {
+          bounds.extend(destCoords);
+        }
+
+        const container = state.map.getContainer();
+        const cWidth = (container && container.clientWidth) ? container.clientWidth : (window.innerWidth || 400);
+        const cHeight = (container && container.clientHeight) ? container.clientHeight : (window.innerHeight || 500);
+
+        // Safe padding calculation: never exceeds container bounds to avoid NaN zoom
+        const padTop = Math.min(180, Math.max(30, Math.floor(cHeight * 0.28)));
+        const padBottom = Math.min(70, Math.max(25, Math.floor(cHeight * 0.12)));
+        const padHoriz = Math.min(60, Math.max(20, Math.floor(cWidth * 0.1)));
 
         state.map.fitBounds(bounds, {
-          padding: { top: 230, bottom: 90, left: 70, right: 70 },
-          maxZoom: 16.5,
-          duration: 800
+          padding: { top: padTop, bottom: padBottom, left: padHoriz, right: padHoriz },
+          maxZoom: 16,
+          duration: 700
         });
       }
     } catch (err) {
@@ -1561,10 +1626,10 @@
     const needsCard = document.getElementById('floating-needs-card');
     if (needsCard) needsCard.classList.remove('hidden');
 
-    // 6. Recenter map smoothly back on user or search center (without resetting location/search state)
-    const center = state.userLocation || state.activeSearchCenter;
-    if (center && state.map) {
-      state.map.flyTo({ center: [center.lng, center.lat], zoom: 14.5 });
+    // 6. Recenter map smoothly back on user or search center and sync with radius bounds
+    if (state.map) {
+      state.map.resize();
+      syncMapViewportWithRadius();
     }
   }
 
@@ -1758,6 +1823,9 @@
 
     panel.classList.remove('hidden');
     if (window.lucide) lucide.createIcons();
+    if (state.map) {
+      setTimeout(() => { if (state.map) state.map.resize(); }, 50);
+    }
   }
 
   // --- VERIFY A PLACE INTERACTION ---
@@ -1785,13 +1853,21 @@
     showToast(`✓ Thank you! You verified ${facility.name}.`, "success");
   }
 
-  // --- RADIUS SELECTOR ---
+  // --- RADIUS SELECTOR & SYNCHRONIZATION ---
   function setRadius(km) {
     state.selectedRadiusKm = km;
     document.querySelectorAll('.radius-btn').forEach(btn => {
       const bKm = parseInt(btn.getAttribute('data-radius'), 10);
       btn.classList.toggle('active', bKm === km);
     });
+
+    // If an active route was to a facility now outside the new radius, clear it
+    if (state.activeRoute) {
+      const destFacility = state.allFacilities.find(f => f.id === state.activeRoute.facilityId);
+      if (destFacility && destFacility.distanceMeters > km * 1000) {
+        clearDirectionsRoute();
+      }
+    }
 
     // Re-evaluate AI recommendation for current radius
     if (state.aiQuery || Object.values(state.neededFacilities).some(Boolean)) {
@@ -1800,7 +1876,65 @@
 
     renderFacilityCards();
     renderMapMarkers();
+
+    // Synchronize Map Viewport to fit visible markers or radius bounds
+    syncMapViewportWithRadius();
+
     showToast(`Search radius set to ${km} km`, "info");
+  }
+
+  function expandRadius() {
+    const radiusTiers = [1, 2, 5, 10, 20];
+    const currentIndex = radiusTiers.indexOf(state.selectedRadiusKm);
+    if (currentIndex >= 0 && currentIndex < radiusTiers.length - 1) {
+      setRadius(radiusTiers[currentIndex + 1]);
+    } else {
+      showToast("Maximum search radius (20 km) reached. Try searching another area.", "info");
+    }
+  }
+
+  function syncMapViewportWithRadius() {
+    if (!state.map) return;
+    try {
+      state.map.resize();
+
+      const { exactMatches, alternatives, hasRequirements } = getFilteredFacilities();
+      const facilitiesToShow = (hasRequirements && exactMatches.length === 0) ? alternatives : exactMatches;
+      const maxRadiusMeters = state.selectedRadiusKm * 1000;
+      const strictlyWithinRadius = facilitiesToShow.filter(f => f.distanceMeters <= maxRadiusMeters);
+      const center = state.activeSearchCenter || state.userLocation;
+
+      if (strictlyWithinRadius.length > 0 && center) {
+        const bounds = new mapboxgl.LngLatBounds([center.lng, center.lat], [center.lng, center.lat]);
+        strictlyWithinRadius.forEach(f => {
+          if (Number.isFinite(f.longitude) && Number.isFinite(f.latitude)) {
+            bounds.extend([f.longitude, f.latitude]);
+          }
+        });
+
+        const container = state.map.getContainer();
+        const cWidth = (container && container.clientWidth) ? container.clientWidth : (window.innerWidth || 400);
+        const cHeight = (container && container.clientHeight) ? container.clientHeight : (window.innerHeight || 500);
+        const pad = Math.min(55, Math.max(25, Math.floor(Math.min(cWidth, cHeight) * 0.12)));
+
+        state.map.fitBounds(bounds, {
+          padding: pad,
+          maxZoom: 15.5,
+          duration: 600
+        });
+      } else if (center) {
+        // Zoom levels calibrated strictly to radius scale when 0 items match
+        const zoomMap = { 1: 14.5, 2: 13.5, 5: 12, 10: 11, 20: 10 };
+        const targetZoom = zoomMap[state.selectedRadiusKm] || 13;
+        state.map.flyTo({
+          center: [center.lng, center.lat],
+          zoom: targetZoom,
+          duration: 600
+        });
+      }
+    } catch (e) {
+      console.warn("syncMapViewportWithRadius error", e);
+    }
   }
 
   // --- IN-MAP "AI NEED ASSISTANT" FILTER & QUERY ENGINE ---
@@ -1851,10 +1985,11 @@
         state.activeSearchCenter = { lat: loc.lat, lng: loc.lng, name: loc.name };
         ensureFacilitiesForLocation(loc.lat, loc.lng, loc.name);
         updateLocationBanner(loc.name);
+        clearDirectionsRoute();
 
         if (state.map) {
-          state.map.flyTo({ center: [loc.lng, loc.lat], zoom: 14 });
           renderMapMarkers();
+          syncMapViewportWithRadius();
         }
 
         renderFacilityCards();
@@ -1864,7 +1999,10 @@
     }
 
     try {
-      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(rawQ)}&limit=1`);
+      const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(3500) : null;
+      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(rawQ)}&limit=1`, {
+        signal: signal || undefined
+      });
       if (resp.ok) {
         const results = await resp.json();
         if (results && results.length > 0) {
@@ -1876,10 +2014,11 @@
           state.activeSearchCenter = { lat, lng, name };
           ensureFacilitiesForLocation(lat, lng, name);
           updateLocationBanner(name);
+          clearDirectionsRoute();
 
           if (state.map) {
-            state.map.flyTo({ center: [lng, lat], zoom: 14 });
             renderMapMarkers();
+            syncMapViewportWithRadius();
           }
 
           renderFacilityCards();
@@ -2023,8 +2162,9 @@
     if (!container) return;
 
     // Limit active visible toasts to 2 to eliminate screen flooding
-    while (container.children.length >= 2) {
-      container.removeChild(container.firstChild);
+    const children = container.children || [];
+    while (children.length >= 2) {
+      container.removeChild(container.firstChild || children[0]);
     }
 
     const toast = document.createElement('div');
@@ -2041,11 +2181,14 @@
       <button class="opacity-70 hover:opacity-100 ml-2 text-xs shrink-0 p-1" title="Dismiss">✕</button>
     `;
 
-    toast.querySelector('button').addEventListener('click', () => {
-      toast.style.opacity = '0';
-      toast.style.transform = 'translateY(-10px)';
-      setTimeout(() => toast.remove(), 250);
-    });
+    const dismissBtn = toast.querySelector ? toast.querySelector('button') : null;
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', () => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-10px)';
+        setTimeout(() => toast.remove(), 250);
+      });
+    }
 
     container.appendChild(toast);
 
@@ -2200,6 +2343,8 @@
     toggleRouteSteps,
     verifyPlace,
     setRadius,
+    expandRadius,
+    syncMapViewportWithRadius,
     toggleNeedFilter,
     clearNeedsFilters,
     processAiNeedQuery,
