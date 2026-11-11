@@ -14,7 +14,7 @@
     // Current user / search location
     userLocation: null, // { lat: number, lng: number, name: string, isActualGps: boolean }
     activeSearchCenter: null, // { lat: number, lng: number, name: string }
-    selectedRadiusKm: 2, // 1, 2, 5, 10 (default 2 km)
+    selectedRadiusKm: 2, // 1, 2, 5, 10, 20 (default 2 km)
     
     // In-Map Requirements Filter (AND logic)
     neededFacilities: {
@@ -24,6 +24,11 @@
       disposal: false,
       handwash: false
     },
+
+    // AI Need Assistant
+    aiQuery: "",
+    aiRecommendation: null,
+    aiIsThinking: false,
 
     // Facilities database & UI selection
     allFacilities: [],
@@ -55,6 +60,29 @@
     },
     userVerifiedPlaceIds: [],
     userContributions: []
+  };
+
+  // Fast offline/known coordinates map for instant search responsiveness
+  const KNOWN_LOCATIONS = {
+    "khordha": { lat: 20.1825, lng: 85.6186, name: "Khordha" },
+    "khurda": { lat: 20.1825, lng: 85.6186, name: "Khordha" },
+    "bhubaneswar": { lat: 20.2682, lng: 85.8436, name: "Bhubaneswar" },
+    "master canteen": { lat: 20.2698, lng: 85.8420, name: "Master Canteen, Bhubaneswar" },
+    "patia": { lat: 20.3541, lng: 85.8194, name: "Patia, Bhubaneswar" },
+    "khandagiri": { lat: 20.2608, lng: 85.7766, name: "Khandagiri, Bhubaneswar" },
+    "jatni": { lat: 20.1602, lng: 85.7078, name: "Jatni, Khordha" },
+    "cuttack": { lat: 20.4625, lng: 85.8830, name: "Cuttack" },
+    "puri": { lat: 19.8135, lng: 85.8312, name: "Puri" },
+    "rourkela": { lat: 22.2604, lng: 84.8536, name: "Rourkela" },
+    "berhampur": { lat: 19.3150, lng: 84.7941, name: "Berhampur" },
+    "sambalpur": { lat: 21.4669, lng: 83.9812, name: "Sambalpur" },
+    "bangalore": { lat: 12.9716, lng: 77.5946, name: "Bangalore" },
+    "bengaluru": { lat: 12.9716, lng: 77.5946, name: "Bangalore" },
+    "delhi": { lat: 28.6139, lng: 77.2090, name: "New Delhi" },
+    "mumbai": { lat: 19.0760, lng: 72.8777, name: "Mumbai" },
+    "kolkata": { lat: 22.5726, lng: 88.3639, name: "Kolkata" },
+    "hyderabad": { lat: 17.3850, lng: 78.4867, name: "Hyderabad" },
+    "chennai": { lat: 13.0827, lng: 80.2707, name: "Chennai" }
   };
 
   // --- HAVERSINE DISTANCE CALCULATION ---
@@ -94,10 +122,22 @@
   function loadStoredData() {
     try {
       const stored = localStorage.getItem('flowfind_custom_places');
+      const baseFacilities = window.INITIAL_ALL_FACILITIES || [
+        ...(window.BHUBANESWAR_FACILITIES || []),
+        ...(window.KHORDHA_FACILITIES || [])
+      ];
+
       if (stored) {
-        state.allFacilities = JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        const merged = [...parsed];
+        baseFacilities.forEach(bf => {
+          if (!merged.some(m => m.id === bf.id)) {
+            merged.push(bf);
+          }
+        });
+        state.allFacilities = merged;
       } else {
-        state.allFacilities = [...window.BHUBANESWAR_FACILITIES];
+        state.allFacilities = [...baseFacilities];
       }
 
       const storedStats = localStorage.getItem('flowfind_stats');
@@ -112,8 +152,11 @@
         state.userVerifiedPlaceIds = [];
       }
     } catch (e) {
-      console.warn("Could not load stored data, defaulting to Bhubaneswar dataset", e);
-      state.allFacilities = [...window.BHUBANESWAR_FACILITIES];
+      console.warn("Could not load stored data, defaulting to base dataset", e);
+      state.allFacilities = window.INITIAL_ALL_FACILITIES || [
+        ...(window.BHUBANESWAR_FACILITIES || []),
+        ...(window.KHORDHA_FACILITIES || [])
+      ];
       state.userVerifiedPlaceIds = [];
     }
   }
@@ -125,6 +168,62 @@
       localStorage.setItem('flowfind_verified_places', JSON.stringify(state.userVerifiedPlaceIds));
     } catch (e) {
       console.warn("Storage error", e);
+    }
+  }
+
+  // Ensure facilities exist for ANY location (Khordha, Bhubaneswar, or dynamically seeded)
+  function ensureFacilitiesForLocation(lat, lng, cityName) {
+    if (typeof lat !== 'number' || typeof lng !== 'number') return;
+
+    // 1. If near Khordha (within 35 km of 20.18, 85.62), ensure Khordha facilities are present
+    const distToKhordha = calculateHaversineDistance(lat, lng, 20.1825, 85.6186);
+    if (distToKhordha <= 35000 && window.KHORDHA_FACILITIES) {
+      window.KHORDHA_FACILITIES.forEach(kf => {
+        if (!state.allFacilities.some(existing => existing.id === kf.id)) {
+          state.allFacilities.push(kf);
+        }
+      });
+    }
+
+    // 2. If near Bhubaneswar, ensure Bhubaneswar facilities are present
+    const distToBbsr = calculateHaversineDistance(lat, lng, 20.2961, 85.8245);
+    if (distToBbsr <= 35000 && window.BHUBANESWAR_FACILITIES) {
+      window.BHUBANESWAR_FACILITIES.forEach(bf => {
+        if (!state.allFacilities.some(existing => existing.id === bf.id)) {
+          state.allFacilities.push(bf);
+        }
+      });
+    }
+
+    // 3. Check how many facilities exist within 15 km of target coordinates
+    const countWithin15km = state.allFacilities.filter(f => {
+      return calculateHaversineDistance(lat, lng, f.latitude, f.longitude) <= 15000;
+    }).length;
+
+    // 4. If fewer than 4 facilities within 15 km (e.g. Cuttack, Puri, Jatni, Bangalore, Mumbai, etc.)
+    if (countWithin15km < 4 && window.seedFacilitiesForCoordinates) {
+      const dynamicPoints = window.seedFacilitiesForCoordinates(lat, lng, cityName);
+      dynamicPoints.forEach(dp => {
+        if (!state.allFacilities.some(existing => existing.id === dp.id)) {
+          state.allFacilities.push(dp);
+        }
+      });
+    }
+
+    updateFacilitiesDistances();
+
+    // Auto-adjust radius if current radius has 0 results but closer ones exist within 5, 10, or 20 km
+    const radiusMeters = state.selectedRadiusKm * 1000;
+    const withinRadius = state.allFacilities.filter(f => f.distanceMeters <= radiusMeters);
+    if (withinRadius.length === 0 && state.allFacilities.length > 0) {
+      const closest = state.allFacilities[0];
+      if (closest && closest.distanceMeters <= 5000 && state.selectedRadiusKm < 5) {
+        setRadius(5);
+      } else if (closest && closest.distanceMeters <= 10000 && state.selectedRadiusKm < 10) {
+        setRadius(10);
+      } else if (closest && closest.distanceMeters <= 20000 && state.selectedRadiusKm < 20) {
+        setRadius(20);
+      }
     }
   }
 
@@ -140,7 +239,7 @@
 
     state.userLocation = defaultCenter;
     state.activeSearchCenter = defaultCenter;
-    updateFacilitiesDistances();
+    ensureFacilitiesForLocation(defaultCenter.lat, defaultCenter.lng, defaultCenter.name);
   }
 
   function requestUserLocation() {
@@ -166,15 +265,8 @@
           };
           state.activeSearchCenter = { ...state.userLocation };
 
-          // If user is far from Bhubaneswar, dynamically seed realistic demo facilities around their GPS
-          const distToBbsr = calculateHaversineDistance(lat, lng, 20.2961, 85.8245);
-          if (distToBbsr > 50000 && window.seedFacilitiesForCoordinates) {
-            // User is in Bangalore, Mumbai, Delhi, etc.
-            const dynamicPoints = window.seedFacilitiesForCoordinates(lat, lng, cityName);
-            state.allFacilities = [...dynamicPoints, ...window.BHUBANESWAR_FACILITIES];
-          }
-
-          updateFacilitiesDistances();
+          // Automatically ensure multiple facilities exist for user's actual location
+          ensureFacilitiesForLocation(lat, lng, cityName);
           updateLocationBanner(cityName);
           
           if (state.map) {
@@ -208,7 +300,7 @@
       });
       if (resp.ok) {
         const data = await resp.json();
-        const city = data.address?.city || data.address?.town || data.address?.state_district || data.address?.suburb || "Your Area";
+        const city = data.address?.city || data.address?.town || data.address?.county || data.address?.state_district || data.address?.suburb || "Your Area";
         return city;
       }
     } catch (e) {
@@ -261,30 +353,50 @@
     const radiusMeters = state.selectedRadiusKm * 1000;
     const needs = state.neededFacilities;
     const activeNeedsKeys = Object.keys(needs).filter(k => needs[k]);
+    const q = (state.aiQuery || "").toLowerCase();
 
     // 1. Filter by radius first
     const withinRadius = state.allFacilities.filter(f => f.distanceMeters <= radiusMeters);
 
-    // 2. If no requirement selected, return all within radius
-    if (activeNeedsKeys.length === 0) {
+    // 2. If no requirement selected and no text query, return all within radius
+    if (activeNeedsKeys.length === 0 && !q) {
       return {
         hasRequirements: false,
         exactMatches: withinRadius,
         alternatives: [],
-        missingAmenities: []
+        missingNotes: []
       };
     }
 
     // 3. Strict AND filtering across selected requirements
-    const exactMatches = withinRadius.filter(f => {
+    let exactMatches = withinRadius.filter(f => {
       const fac = f.facilities;
       if (needs.pads && !fac.pads_available) return false;
       if (needs.changing && !fac.changing_space) return false;
       if (needs.water && !fac.water_available) return false;
       if (needs.disposal && !fac.disposal_available) return false;
       if (needs.handwash && !fac.handwash_available) return false;
+
+      // Text query specific hints (e.g. "free", "pharmacy", "hospital")
+      if (q.includes("free") && fac.pads_free !== "Free") return false;
+      if (q.includes("pharmacy") && !f.category.toLowerCase().includes("pharmacy") && !f.name.toLowerCase().includes("pharmacy")) return false;
+      if (q.includes("hospital") && !f.category.toLowerCase().includes("hospital") && !f.name.toLowerCase().includes("hospital")) return false;
+
       return true;
     });
+
+    // If query was specific and filtered out everything, relax text filter but keep category chips
+    if (exactMatches.length === 0 && activeNeedsKeys.length > 0) {
+      exactMatches = withinRadius.filter(f => {
+        const fac = f.facilities;
+        if (needs.pads && !fac.pads_available) return false;
+        if (needs.changing && !fac.changing_space) return false;
+        if (needs.water && !fac.water_available) return false;
+        if (needs.disposal && !fac.disposal_available) return false;
+        if (needs.handwash && !fac.handwash_available) return false;
+        return true;
+      });
+    }
 
     // 4. If no exact match exists, find closest alternatives and identify missing amenities!
     let alternatives = [];
@@ -308,7 +420,6 @@
       .filter(item => item.matchScore > 0)
       .sort((a, b) => b.matchScore - a.matchScore || a.facility.distanceMeters - b.facility.distanceMeters);
 
-      // Extract high-value summary of what's missing
       if (alternatives.length > 0) {
         const top = alternatives[0];
         missingNotes.push(`${alternatives.length} places match partially, but lack confirmed ${top.missing.join(" or ")}.`);
@@ -320,6 +431,134 @@
       exactMatches: exactMatches,
       alternatives: alternatives.slice(0, 4).map(a => ({ ...a.facility, missingList: a.missing })),
       missingNotes: missingNotes
+    };
+  }
+
+  // --- AI NEED ASSISTANT ENGINE (RULE-BASED NLP & TRIAGE) ---
+  function syncNeedButtonsUI() {
+    document.querySelectorAll('.need-chip-btn').forEach(btn => {
+      const need = btn.getAttribute('data-need');
+      btn.classList.toggle('selected', Boolean(state.neededFacilities[need]));
+    });
+  }
+
+  function processAiNeedQuery(rawQuery) {
+    const q = (rawQuery || "").trim().toLowerCase();
+    state.aiQuery = rawQuery || "";
+
+    const inputEl = document.getElementById('ai-assistant-input');
+    const clearInputBtn = document.getElementById('ai-assistant-clear-input-btn');
+    if (inputEl && inputEl.value !== rawQuery) {
+      inputEl.value = rawQuery;
+    }
+    if (clearInputBtn) {
+      clearInputBtn.classList.toggle('hidden', !q);
+    }
+
+    if (!q) {
+      // If query cleared, update AI based on active category chips
+      const activeNeeds = Object.keys(state.neededFacilities).filter(k => state.neededFacilities[k]);
+      if (activeNeeds.length > 0) {
+        generateAiRecommendation("", false);
+      } else {
+        state.aiRecommendation = null;
+      }
+      renderFacilityCards();
+      renderMapMarkers();
+      return;
+    }
+
+    // Natural Language Tokenizer & Intent Extraction
+    const padKeywords = ['pad', 'pads', 'napkin', 'napkins', 'tampon', 'tampons', 'cloth', 'sanitary', 'period', 'bleed', 'blood', 'stain', 'whisper', 'stayfree'];
+    const changingKeywords = ['change', 'changing', 'dress', 'clothes', 'pant', 'pants', 'stall', 'cubicle', 'private', 'room', 'mirror', 'lock', 'door', 'privacy'];
+    const waterKeywords = ['water', 'tap', 'spray', 'jet', 'wash', 'flush', 'clean', 'bidet', 'faucet', 'running water'];
+    const disposalKeywords = ['dispose', 'disposal', 'dustbin', 'bin', 'trash', 'waste', 'throw', 'pedal', 'incinerator'];
+    const handwashKeywords = ['soap', 'handwash', 'hand wash', 'sink', 'basin', 'hygiene', 'wash hands', 'sanitizer'];
+    const freeKeywords = ['free', 'without cost', 'no money', 'gratis', 'complimentary'];
+
+    const wantsPads = padKeywords.some(kw => q.includes(kw));
+    const wantsChanging = changingKeywords.some(kw => q.includes(kw));
+    const wantsWater = waterKeywords.some(kw => q.includes(kw));
+    const wantsDisposal = disposalKeywords.some(kw => q.includes(kw));
+    const wantsHandwash = handwashKeywords.some(kw => q.includes(kw));
+    const wantsFree = freeKeywords.some(kw => q.includes(kw));
+
+    let matchedAny = false;
+    if (wantsPads) { state.neededFacilities.pads = true; matchedAny = true; }
+    if (wantsChanging) { state.neededFacilities.changing = true; matchedAny = true; }
+    if (wantsWater) { state.neededFacilities.water = true; matchedAny = true; }
+    if (wantsDisposal) { state.neededFacilities.disposal = true; matchedAny = true; }
+    if (wantsHandwash) { state.neededFacilities.handwash = true; matchedAny = true; }
+
+    // If query mentioned urgency or help without specific amenity, prioritize emergency pads & changing
+    if (!matchedAny && (q.includes('emergency') || q.includes('urgent') || q.includes('help') || q.includes('need'))) {
+      state.neededFacilities.pads = true;
+      state.neededFacilities.changing = true;
+    }
+
+    syncNeedButtonsUI();
+    generateAiRecommendation(q, wantsFree);
+
+    renderFacilityCards();
+    renderMapMarkers();
+
+    showToast(`✨ AI Assistant processed: "${rawQuery}"`, "info");
+  }
+
+  function generateAiRecommendation(queryText, wantsFree) {
+    const { exactMatches, alternatives } = getFilteredFacilities();
+    const activeNeeds = Object.keys(state.neededFacilities).filter(k => state.neededFacilities[k]);
+
+    const candidateList = exactMatches.length > 0 ? exactMatches : (alternatives.length > 0 ? alternatives : state.allFacilities.slice(0, 3));
+    if (candidateList.length === 0) {
+      state.aiRecommendation = {
+        title: "No facilities found within this radius",
+        badge: "Expand Search",
+        summary: `No facilities found within ${state.selectedRadiusKm} km matching your request. Tap <strong>Expand radius to 5 km</strong> or search a nearby area.`,
+        topFacilityId: null
+      };
+      return;
+    }
+
+    // Pick top recommendation: prioritize free pads if requested, verified facilities, open now, and proximity
+    let best = candidateList[0];
+    if (wantsFree) {
+      const freeMatch = candidateList.find(f => f.facilities?.pads_free === 'Free');
+      if (freeMatch) best = freeMatch;
+    } else {
+      const verifiedOpen = candidateList.find(f => f.verification_status === 'verified' && f.isOpenNow);
+      if (verifiedOpen) best = verifiedOpen;
+    }
+
+    const needNames = activeNeeds.map(n => {
+      if (n === 'pads') return wantsFree ? 'Free Menstrual Pads' : 'Sanitary Pads';
+      if (n === 'changing') return 'Private Changing Space';
+      if (n === 'water') return 'Running Water';
+      if (n === 'disposal') return 'Sanitary Disposal';
+      if (n === 'handwash') return 'Handwashing Soap';
+      return n;
+    });
+
+    const needsLabel = needNames.length > 0 ? needNames.join(' + ') : (queryText || 'Menstrual Hygiene Facilities');
+
+    let responseText = "";
+    if (exactMatches.length > 0) {
+      responseText = `Based on your request for <strong>${needsLabel}</strong>, found <strong>${exactMatches.length} matching places</strong> within ${state.selectedRadiusKm} km. ` +
+        `Top recommendation: <strong>${best.name}</strong> (${best.distanceFormatted}, ${best.isOpenNow ? '🟢 Open now' : 'Closed'}). ` +
+        `${best.facilities?.pads_notes || ''} ${best.facilities?.changing_notes || ''}`;
+    } else if (alternatives.length > 0) {
+      responseText = `No single place in ${state.selectedRadiusKm} km has all selected amenities simultaneously. ` +
+        `Closest smart alternative: <strong>${best.name}</strong> (${best.distanceFormatted}) — provides ${best.facilities?.pads_available ? 'pads' : ''} ${best.facilities?.changing_space ? 'changing room' : ''} ${best.facilities?.water_available ? 'running water' : ''}. ` +
+        `Expand search radius to 5 km or check pharmacies nearby.`;
+    } else {
+      responseText = `Showing nearest menstrual hygiene facilities near your location.`;
+    }
+
+    state.aiRecommendation = {
+      title: "AI Need Assistant Recommendation",
+      badge: "Top Recommendation",
+      summary: responseText,
+      topFacilityId: best.id
     };
   }
 
@@ -531,6 +770,23 @@
     const countBadge = document.getElementById('search-results-count');
     if (!container) return;
 
+    // Update AI Assistant Recommendation Banner
+    const aiBanner = document.getElementById('ai-assistant-banner');
+    const aiText = document.getElementById('ai-assistant-summary-text');
+    const aiBadge = document.getElementById('ai-match-badge');
+
+    if (aiBanner && aiText) {
+      if (state.aiRecommendation && state.aiRecommendation.summary) {
+        aiBanner.classList.remove('hidden');
+        aiText.innerHTML = state.aiRecommendation.summary;
+        if (aiBadge) {
+          aiBadge.textContent = state.aiRecommendation.badge || "Top Recommendation";
+        }
+      } else {
+        aiBanner.classList.add('hidden');
+      }
+    }
+
     const { hasRequirements, exactMatches, alternatives, missingNotes } = getFilteredFacilities();
 
     // Update match count badge
@@ -547,23 +803,37 @@
     // CASE 1: NO EXACT MATCH WITH SELECTED REQUIREMENTS (SMART ALTERNATIVES)
     if (hasRequirements && exactMatches.length === 0) {
       let altHtml = `
-        <div class="p-4 bg-amber-50 rounded-2xl border border-amber-200 mb-4">
+        <div class="p-4 bg-amber-50 rounded-2xl border border-amber-200 mb-4 animate-fade-in">
           <div class="flex items-start gap-2.5">
-            <span class="text-xl">⚠️</span>
+            <span class="text-xl shrink-0">⚠️</span>
             <div>
-              <h3 class="font-extrabold text-sm text-amber-900">No exact match nearby</h3>
+              <h3 class="font-extrabold text-sm text-amber-900">No exact match within ${state.selectedRadiusKm} km</h3>
               <p class="text-xs text-amber-800 mt-0.5 leading-relaxed">
-                ${missingNotes[0] || "No facility in this radius has all selected amenities simultaneously."}
+                ${missingNotes[0] || "No single facility in this radius matches all selected criteria simultaneously."}
               </p>
-              <div class="flex items-center gap-2 mt-3">
+              <div class="flex flex-wrap items-center gap-2 mt-3">
                 <button onclick="window.FlowFind.clearNeedsFilters()" 
-                  class="px-3 py-1.5 bg-amber-900 text-white rounded-xl text-xs font-bold hover:bg-amber-950 transition">
+                  class="px-3 py-1.5 bg-amber-900 text-white rounded-xl text-xs font-bold hover:bg-amber-950 transition shadow-sm">
                   Clear filters
                 </button>
-                <button onclick="window.FlowFind.setRadius(5)" 
-                  class="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition">
-                  Expand radius to 5 km
-                </button>
+                ${state.selectedRadiusKm < 5 ? `
+                  <button onclick="window.FlowFind.setRadius(5)" 
+                    class="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition">
+                    Expand to 5 km
+                  </button>
+                ` : ''}
+                ${state.selectedRadiusKm < 10 ? `
+                  <button onclick="window.FlowFind.setRadius(10)" 
+                    class="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition">
+                    Expand to 10 km
+                  </button>
+                ` : ''}
+                ${state.selectedRadiusKm < 20 ? `
+                  <button onclick="window.FlowFind.setRadius(20)" 
+                    class="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition">
+                    Expand to 20 km
+                  </button>
+                ` : ''}
               </div>
             </div>
           </div>
@@ -592,15 +862,18 @@
     // CASE 2: REGULAR RESULTS (MATCHES FOUND)
     if (exactMatches.length === 0) {
       container.innerHTML = `
-        <div class="text-center py-10 px-4 bg-white rounded-2xl border border-dashed border-slate-200">
+        <div class="text-center py-10 px-4 bg-white rounded-2xl border border-dashed border-slate-200 animate-fade-in">
           <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2.5">
             <i data-lucide="map-pin-off" class="w-6 h-6"></i>
           </div>
           <h3 class="font-bold text-slate-800 text-sm">No facilities within ${state.selectedRadiusKm} km</h3>
-          <p class="text-xs text-slate-500 mt-1 mb-4">Try increasing the search radius to 5 km or 10 km.</p>
-          <button onclick="window.FlowFind.setRadius(5)" class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold">
-            Expand to 5 km
-          </button>
+          <p class="text-xs text-slate-500 mt-1 mb-4">Expand your search radius to find nearby facilities in surrounding areas.</p>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            ${state.selectedRadiusKm < 5 ? `<button onclick="window.FlowFind.setRadius(5)" class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition">Expand to 5 km</button>` : ''}
+            ${state.selectedRadiusKm < 10 ? `<button onclick="window.FlowFind.setRadius(10)" class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition">Expand to 10 km</button>` : ''}
+            ${state.selectedRadiusKm < 20 ? `<button onclick="window.FlowFind.setRadius(20)" class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition">Expand to 20 km</button>` : ''}
+            <button onclick="window.FlowFind.clearNeedsFilters()" class="px-3.5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition">Clear filters</button>
+          </div>
         </div>
       `;
       if (window.lucide) lucide.createIcons();
@@ -616,34 +889,41 @@
     const isSelected = state.selectedFacilityId === f.id;
     const isVerified = f.verification_status === 'verified';
     const isDemo = f.data_status === 'demo';
+    const isTopAiMatch = state.aiRecommendation && state.aiRecommendation.topFacilityId === f.id;
 
     return `
-      <div class="facility-card-item bg-white p-4 rounded-2xl border ${isSelected ? 'active-card' : 'border-slate-200'} cursor-pointer mb-3 relative"
+      <div class="facility-card-item bg-white p-4 rounded-2xl border ${isSelected ? 'active-card' : 'border-slate-200'} cursor-pointer mb-3 relative shadow-sm"
            onclick="window.FlowFind.selectFacility('${f.id}', true)" id="card-${f.id}">
         
-        <!-- Header: Distance + Open/Closed -->
+        <!-- Header: Distance + Open/Closed + Badges -->
         <div class="flex items-center justify-between gap-2 mb-1.5">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <span class="inline-flex items-center gap-1 text-xs font-bold text-[#0F1F38] bg-[#F1F5F9] px-2.5 py-1 rounded-full">
               <i data-lucide="navigation" class="w-3 h-3 text-[#C94C7A]"></i>
               ${f.distanceFormatted}
             </span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${f.isOpenNow ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${f.isOpenNow ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/50' : 'bg-slate-100 text-slate-600'}">
               ${f.isOpenNow ? '🟢 Open now' : 'Closed'}
             </span>
+            ${isTopAiMatch ? `
+              <span class="inline-flex items-center gap-1 text-[10px] font-extrabold bg-gradient-to-r from-pink-500 to-rose-600 text-white px-2 py-0.5 rounded-full shadow-sm">
+                ✨ Top AI Match
+              </span>
+            ` : ''}
           </div>
 
-          <!-- Demo / Verification Badge -->
+          <!-- Verification Badge -->
           <div>
             ${isVerified ? 
-              `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">✓ Verified recently</span>` : 
-              `<span class="demo-data-badge">⚠️ DEMO DATA</span>`
+              `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">✓ Verified (${f.verified_users_count || 1})</span>` : 
+              `<span class="demo-data-badge text-[10px]">⚠️ Unverified Listing</span>`
             }
           </div>
         </div>
 
-        <!-- Facility Name & Address -->
-        <h3 class="font-extrabold text-[#0F1F38] text-base leading-tight mb-1">${f.name}</h3>
+        <!-- Facility Name & Category -->
+        <h3 class="font-extrabold text-[#0F1F38] text-base leading-tight mb-0.5">${f.name}</h3>
+        <div class="text-[11px] font-semibold text-[#C94C7A] uppercase tracking-wider mb-1">${f.category || 'Hygiene Point'}</div>
         <p class="text-xs text-slate-500 mb-2.5 flex items-center gap-1">
           <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
           <span class="truncate">${f.address}</span>
@@ -655,6 +935,36 @@
             Missing: <strong>${f.missingList.join(", ")}</strong>
           </div>
         ` : ''}
+
+        <!-- Direct Supplies & Space Details Box (Visible directly without clicking View Details) -->
+        <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 mb-2.5 text-xs text-slate-700">
+          <div class="flex items-center gap-1.5 font-bold text-[#0F1F38] text-[11px] mb-1.5">
+            <span class="text-[#C94C7A]">✨</span>
+            <span>Facility Supplies & Room Details:</span>
+          </div>
+          <div class="space-y-1 text-[11px]">
+            <div class="flex items-start gap-1.5">
+              <span class="font-bold text-slate-800 shrink-0">🩸 Pads (${fac.pads_free || 'None'}):</span>
+              <span class="text-slate-700">${fac.pads_notes || (fac.pads_available ? 'Available' : 'None reported')}</span>
+            </div>
+            <div class="flex items-start gap-1.5">
+              <span class="font-bold text-slate-800 shrink-0">🚻 Changing:</span>
+              <span class="text-slate-700">${fac.changing_notes || (fac.changing_space ? 'Lockable space available' : 'No changing space')}</span>
+            </div>
+            ${fac.water_available ? `
+              <div class="flex items-start gap-1.5">
+                <span class="font-bold text-slate-800 shrink-0">💧 Water:</span>
+                <span class="text-slate-700">${fac.water_notes}</span>
+              </div>
+            ` : ''}
+            ${fac.disposal_available ? `
+              <div class="flex items-start gap-1.5">
+                <span class="font-bold text-slate-800 shrink-0">🗑️ Disposal:</span>
+                <span class="text-slate-700">${fac.disposal_notes}</span>
+              </div>
+            ` : ''}
+          </div>
+        </div>
 
         <!-- Facility Amenity Chips -->
         <div class="flex flex-wrap items-center gap-1.5 mb-3">
@@ -1483,17 +1793,26 @@
       btn.classList.toggle('active', bKm === km);
     });
 
+    // Re-evaluate AI recommendation for current radius
+    if (state.aiQuery || Object.values(state.neededFacilities).some(Boolean)) {
+      generateAiRecommendation(state.aiQuery, false);
+    }
+
     renderFacilityCards();
     renderMapMarkers();
+    showToast(`Search radius set to ${km} km`, "info");
   }
 
-  // --- IN-MAP "WHAT DO YOU NEED RIGHT NOW?" FILTER ---
+  // --- IN-MAP "AI NEED ASSISTANT" FILTER & QUERY ENGINE ---
   function toggleNeedFilter(needKey) {
     state.neededFacilities[needKey] = !state.neededFacilities[needKey];
+    syncNeedButtonsUI();
 
-    const chipBtn = document.querySelector(`.need-chip-btn[data-need="${needKey}"]`);
-    if (chipBtn) {
-      chipBtn.classList.toggle('selected', state.neededFacilities[needKey]);
+    const activeNeeds = Object.keys(state.neededFacilities).filter(k => state.neededFacilities[k]);
+    if (activeNeeds.length > 0 || state.aiQuery) {
+      generateAiRecommendation(state.aiQuery, false);
+    } else {
+      state.aiRecommendation = null;
     }
 
     renderFacilityCards();
@@ -1504,24 +1823,48 @@
     Object.keys(state.neededFacilities).forEach(k => {
       state.neededFacilities[k] = false;
     });
+    state.aiQuery = "";
+    state.aiRecommendation = null;
 
-    document.querySelectorAll('.need-chip-btn').forEach(btn => {
-      btn.classList.remove('selected');
-    });
+    const inputEl = document.getElementById('ai-assistant-input');
+    const clearInputBtn = document.getElementById('ai-assistant-clear-input-btn');
+    if (inputEl) inputEl.value = "";
+    if (clearInputBtn) clearInputBtn.classList.add('hidden');
 
+    syncNeedButtonsUI();
     renderFacilityCards();
     renderMapMarkers();
+    showToast("Cleared active filters and AI queries", "info");
   }
 
   // --- SEARCH LOCATION (MANUAL AUTOCOMPLETE) ---
   async function searchLocation(query) {
     if (!query || query.trim() === '') return;
-    const q = query.trim();
+    const rawQ = query.trim();
+    const q = rawQ.toLowerCase();
 
-    showToast(`Searching for "${q}"...`, "info");
+    showToast(`Searching for "${rawQ}"...`, "info");
+
+    // Fast check: Known locations (works instantly, offline, and avoids Nominatim rate limits)
+    for (const [key, loc] of Object.entries(KNOWN_LOCATIONS)) {
+      if (q === key || q.includes(key) || key.includes(q)) {
+        state.activeSearchCenter = { lat: loc.lat, lng: loc.lng, name: loc.name };
+        ensureFacilitiesForLocation(loc.lat, loc.lng, loc.name);
+        updateLocationBanner(loc.name);
+
+        if (state.map) {
+          state.map.flyTo({ center: [loc.lng, loc.lat], zoom: 14 });
+          renderMapMarkers();
+        }
+
+        renderFacilityCards();
+        showToast(`Showing facilities near ${loc.name}`, "success");
+        return;
+      }
+    }
 
     try {
-      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`);
+      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(rawQ)}&limit=1`);
       if (resp.ok) {
         const results = await resp.json();
         if (results && results.length > 0) {
@@ -1531,15 +1874,7 @@
           const name = res.display_name.split(',')[0];
 
           state.activeSearchCenter = { lat, lng, name };
-          
-          // Seed realistic facilities if far from existing points
-          const distToBbsr = calculateHaversineDistance(lat, lng, 20.2961, 85.8245);
-          if (distToBbsr > 40000 && window.seedFacilitiesForCoordinates) {
-            const newPoints = window.seedFacilitiesForCoordinates(lat, lng, name);
-            state.allFacilities = [...newPoints, ...window.BHUBANESWAR_FACILITIES];
-          }
-
-          updateFacilitiesDistances();
+          ensureFacilitiesForLocation(lat, lng, name);
           updateLocationBanner(name);
 
           if (state.map) {
@@ -1556,7 +1891,7 @@
       console.warn("Location search error", e);
     }
 
-    showToast(`Could not find "${q}". Try searching city name like Bhubaneswar, Bangalore, etc.`, "error");
+    showToast(`Could not find "${rawQ}". Try searching city name like Bhubaneswar, Khordha, Cuttack, etc.`, "error");
   }
 
   // --- ADD A PLACE FORM ---
@@ -1776,6 +2111,32 @@
       clearFiltersBtn.addEventListener('click', clearNeedsFilters);
     }
 
+    // 4a. AI Need Assistant Form & Real-time Input
+    const aiForm = document.getElementById('ai-assistant-form');
+    const aiInput = document.getElementById('ai-assistant-input');
+    const aiClearBtn = document.getElementById('ai-assistant-clear-input-btn');
+
+    if (aiForm && aiInput) {
+      aiForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        processAiNeedQuery(aiInput.value);
+      });
+
+      aiInput.addEventListener('input', () => {
+        if (aiClearBtn) {
+          aiClearBtn.classList.toggle('hidden', !aiInput.value.trim());
+        }
+      });
+    }
+
+    if (aiClearBtn && aiInput) {
+      aiClearBtn.addEventListener('click', () => {
+        aiInput.value = "";
+        aiClearBtn.classList.add('hidden');
+        processAiNeedQuery("");
+      });
+    }
+
     // 5. Search Location Input
     const searchForm = document.getElementById('location-search-form');
     const searchInput = document.getElementById('location-search-input');
@@ -1841,6 +2202,8 @@
     setRadius,
     toggleNeedFilter,
     clearNeedsFilters,
+    processAiNeedQuery,
+    ensureFacilitiesForLocation,
     searchLocation,
     openAddPlaceModal,
     closeAddPlaceModal,
