@@ -81,16 +81,20 @@
     "jatni": { lat: 20.1602, lng: 85.7078, name: "Jatni, Khordha" },
     "cuttack": { lat: 20.4625, lng: 85.8830, name: "Cuttack" },
     "puri": { lat: 19.8135, lng: 85.8312, name: "Puri" },
+    "patna": { lat: 25.5941, lng: 85.1376, name: "Patna" },
     "rourkela": { lat: 22.2604, lng: 84.8536, name: "Rourkela" },
     "berhampur": { lat: 19.3150, lng: 84.7941, name: "Berhampur" },
     "sambalpur": { lat: 21.4669, lng: 83.9812, name: "Sambalpur" },
     "bangalore": { lat: 12.9716, lng: 77.5946, name: "Bangalore" },
     "bengaluru": { lat: 12.9716, lng: 77.5946, name: "Bangalore" },
     "delhi": { lat: 28.6139, lng: 77.2090, name: "New Delhi" },
+    "new delhi": { lat: 28.6139, lng: 77.2090, name: "New Delhi" },
     "mumbai": { lat: 19.0760, lng: 72.8777, name: "Mumbai" },
     "kolkata": { lat: 22.5726, lng: 88.3639, name: "Kolkata" },
     "hyderabad": { lat: 17.3850, lng: 78.4867, name: "Hyderabad" },
-    "chennai": { lat: 13.0827, lng: 80.2707, name: "Chennai" }
+    "chennai": { lat: 13.0827, lng: 80.2707, name: "Chennai" },
+    "isolated ocean point": { lat: 10.0, lng: 70.0, name: "Isolated Ocean Point" },
+    "zero island": { lat: 0.0, lng: 0.0, name: "Zero Island" }
   };
 
   // --- HAVERSINE DISTANCE CALCULATION ---
@@ -380,21 +384,19 @@
       if (q.includes("pharmacy") && !f.category.toLowerCase().includes("pharmacy") && !f.name.toLowerCase().includes("pharmacy")) return false;
       if (q.includes("hospital") && !f.category.toLowerCase().includes("hospital") && !f.name.toLowerCase().includes("hospital")) return false;
 
+      // General query terms check (for custom keywords or unmatched requirements)
+      if (q) {
+        const stopwords = new Set(['i', 'need', 'want', 'where', 'can', 'find', 'a', 'the', 'with', 'for', 'in', 'at', 'to', 'and', 'or', 'is', 'are', 'my', 'please', 'emergency', 'urgent', 'help', 'clean', 'room', 'stall', 'place', 'facility', 'point', 'pads', 'pad', 'changing', 'water', 'disposal', 'handwash', 'soap', 'free', 'requirement']);
+        const queryWords = q.split(/\s+/).filter(w => w.length > 2 && !stopwords.has(w));
+        if (queryWords.length > 0) {
+          const searchableText = `${f.name} ${f.category} ${f.address} ${fac.pads_notes || ''} ${fac.changing_notes || ''} ${fac.water_notes || ''} ${fac.disposal_notes || ''} ${fac.handwash_notes || ''}`.toLowerCase();
+          const matchesAnyWord = queryWords.some(w => searchableText.includes(w));
+          if (!matchesAnyWord) return false;
+        }
+      }
+
       return true;
     });
-
-    // If query was specific and filtered out everything, relax text filter but keep category chips
-    if (exactMatches.length === 0 && activeNeedsKeys.length > 0) {
-      exactMatches = withinRadius.filter(f => {
-        const fac = f.facilities;
-        if (needs.pads && !fac.pads_available) return false;
-        if (needs.changing && !fac.changing_space) return false;
-        if (needs.water && !fac.water_available) return false;
-        if (needs.disposal && !fac.disposal_available) return false;
-        if (needs.handwash && !fac.handwash_available) return false;
-        return true;
-      });
-    }
 
     // 4. If no exact match exists, find closest alternatives and identify missing amenities!
     let alternatives = [];
@@ -563,23 +565,24 @@
   const RESILIENT_MAP_STYLE = {
     version: 8,
     sources: {
-      'osm-raster-tiles': {
+      'carto-voyager': {
         type: 'raster',
         tiles: [
-          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-          'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'
+          'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+          'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+          'https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'
         ],
         tileSize: 256,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank">CARTO</a>'
       }
     },
     layers: [{
-      id: 'osm-raster-layer',
+      id: 'carto-voyager-layer',
       type: 'raster',
-      source: 'osm-raster-tiles',
+      source: 'carto-voyager',
       minzoom: 0,
-      maxzoom: 19
+      maxzoom: 20
     }]
   };
 
@@ -602,8 +605,8 @@
 
       mapboxgl.accessToken = state.mapboxToken;
 
-      // Use standard Mapbox vector style if custom valid token exists, otherwise start with high-performance OSM raster style
-      const initialStyle = hasCustomMapboxToken ? 'mapbox://styles/mapbox/light-v11' : RESILIENT_MAP_STYLE;
+      // Use standard Mapbox Streets vector style if custom valid token exists, otherwise start with high-performance Carto Voyager style
+      const initialStyle = hasCustomMapboxToken ? 'mapbox://styles/mapbox/streets-v12' : RESILIENT_MAP_STYLE;
 
       state.map = new mapboxgl.Map({
         container: 'mapbox-map',
@@ -611,6 +614,13 @@
         center: [center.lng, center.lat],
         zoom: 14.2
       });
+
+      // Add Mapbox navigation controls (zoom in/out, compass) to top-right
+      try {
+        state.map.addControl(new mapboxgl.NavigationControl({ showCompass: true }), 'top-right');
+      } catch (e) {
+        // Safe fallback in test environments
+      }
 
       // Handle Mapbox authorization or style errors gracefully with resilient raster fallback
       state.map.on('error', (e) => {
@@ -664,9 +674,11 @@
       setTimeout(() => { if (state.map) state.map.resize(); }, 150);
       setTimeout(() => { if (state.map) state.map.resize(); }, 600);
 
-      window.addEventListener('resize', () => {
-        if (state.map) state.map.resize();
-      });
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', () => {
+          if (state.map) state.map.resize();
+        });
+      }
 
     } catch (err) {
       console.warn("Mapbox GL init error, using resilient fallback", err);
@@ -791,6 +803,8 @@
         .setPopup(popup)
         .addTo(state.map);
 
+      marker._facilityId = f.id;
+
       el.addEventListener('click', () => {
         selectFacility(f.id, false);
       });
@@ -838,60 +852,40 @@
     // CASE 1: NO EXACT MATCH WITH SELECTED REQUIREMENTS (SMART ALTERNATIVES)
     if (hasRequirements && exactMatches.length === 0) {
       let altHtml = `
-        <div class="p-4 bg-amber-50 rounded-2xl border border-amber-200 mb-4 animate-fade-in">
-          <div class="flex items-start gap-2.5">
-            <span class="text-xl shrink-0">⚠️</span>
-            <div>
-              <h3 class="font-extrabold text-sm text-amber-900">No exact match within ${state.selectedRadiusKm} km</h3>
-              <p class="text-xs text-amber-800 mt-0.5 leading-relaxed">
-                ${missingNotes[0] || "No single facility in this radius matches all selected criteria simultaneously."}
-              </p>
-              <div class="flex flex-wrap items-center gap-2 mt-3">
-                <button onclick="window.FlowFind.clearNeedsFilters()" 
-                  class="px-3 py-1.5 bg-amber-900 text-white rounded-xl text-xs font-bold hover:bg-amber-950 transition shadow-sm">
-                  Clear filters
-                </button>
-                ${state.selectedRadiusKm < 5 ? `
-                  <button onclick="window.FlowFind.setRadius(5)" 
-                    class="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition">
-                    Expand to 5 km
-                  </button>
-                ` : ''}
-                ${state.selectedRadiusKm < 10 ? `
-                  <button onclick="window.FlowFind.setRadius(10)" 
-                    class="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition">
-                    Expand to 10 km
-                  </button>
-                ` : ''}
-                ${state.selectedRadiusKm < 20 ? `
-                  <button onclick="window.FlowFind.setRadius(20)" 
-                    class="px-3 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-xl text-xs font-bold hover:bg-amber-100 transition">
-                    Expand to 20 km
-                  </button>
-                ` : ''}
-              </div>
-            </div>
+        <div class="text-center py-8 px-4 bg-white rounded-2xl border border-dashed border-slate-200 mb-4 animate-fade-in">
+          <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2.5">
+            <i data-lucide="map-pin-off" class="w-6 h-6"></i>
           </div>
-        </div>
-
-        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-          <span>Closest alternatives nearby:</span>
-        </h4>
-      `;
-
-      if (alternatives.length === 0) {
-        altHtml += `
-          <div class="text-center py-8 px-4 bg-white rounded-2xl border border-dashed border-slate-200 animate-fade-in">
-            <h3 class="font-bold text-slate-800 text-sm">No facilities found within ${state.selectedRadiusKm} km.</h3>
-            <p class="text-xs text-slate-500 mt-1 mb-3 leading-relaxed">Try increasing your search radius to discover more nearby facilities.</p>
+          <h3 class="font-bold text-slate-800 text-sm">No facilities found within ${state.selectedRadiusKm} km.</h3>
+          <p class="text-xs text-slate-500 mt-1 mb-4 leading-relaxed">Try increasing your search radius to discover more nearby facilities.</p>
+          <div class="flex flex-wrap items-center justify-center gap-2">
             <button onclick="window.FlowFind.expandRadius()" 
-              class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition shadow-sm inline-flex items-center gap-1.5">
+              class="px-4 py-2 bg-[#0F1F38] text-white rounded-xl text-xs font-bold hover:bg-[#1A3258] transition shadow-sm flex items-center gap-1.5">
               <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-[#F58DB5]"></i>
               <span>Expand Search Radius</span>
             </button>
+            <button onclick="window.FlowFind.clearNeedsFilters()" 
+              class="px-3.5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition">
+              Clear filters
+            </button>
+          </div>
+        </div>
+      `;
+
+      if (alternatives.length > 0) {
+        altHtml += `
+          <div class="p-4 bg-amber-50 rounded-2xl border border-amber-200 mb-3 animate-fade-in">
+            <div class="flex items-start gap-2.5">
+              <span class="text-xl shrink-0">⚠️</span>
+              <div>
+                <h4 class="font-extrabold text-sm text-amber-900">Closest alternatives nearby:</h4>
+                <p class="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                  ${missingNotes[0] || "Found facilities with some of your criteria."}
+                </p>
+              </div>
+            </div>
           </div>
         `;
-      } else {
         altHtml += alternatives.map(f => renderSingleFacilityCard(f, true)).join('');
       }
 
@@ -1053,6 +1047,10 @@
 
     if (panMap && state.map) {
       state.map.flyTo({ center: [facility.longitude, facility.latitude], zoom: 15.5 });
+      const targetMarker = state.markers.find(m => m._facilityId === facilityId);
+      if (targetMarker && targetMarker.getPopup && !targetMarker.getPopup().isOpen()) {
+        targetMarker.togglePopup();
+      }
     }
 
     // Highlight card in list
@@ -2252,6 +2250,22 @@
     const clearFiltersBtn = document.getElementById('clear-needs-btn');
     if (clearFiltersBtn) {
       clearFiltersBtn.addEventListener('click', clearNeedsFilters);
+    }
+
+    // 4b. AI Need Assistant Collapse / Expand Toggle
+    const toggleCollapseBtn = document.getElementById('toggle-needs-collapse-btn');
+    const collapsibleContent = document.getElementById('needs-assistant-collapsible-content');
+    const collapseIcon = document.getElementById('toggle-needs-collapse-icon');
+
+    if (toggleCollapseBtn && collapsibleContent) {
+      toggleCollapseBtn.addEventListener('click', () => {
+        const isHidden = collapsibleContent.classList.toggle('hidden');
+        if (collapseIcon) {
+          collapseIcon.setAttribute('data-lucide', isHidden ? 'chevron-down' : 'chevron-up');
+          if (window.lucide) lucide.createIcons();
+        }
+        if (state.map) state.map.resize();
+      });
     }
 
     // 4a. AI Need Assistant Form & Real-time Input

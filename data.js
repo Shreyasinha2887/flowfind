@@ -805,6 +805,10 @@ window.INITIAL_ALL_FACILITIES = [
 // Covers public toilets, hospitals, 24/7 pharmacies, community spaces, and transit hubs
 window.seedFacilitiesForCoordinates = function (lat, lng, cityName) {
   const city = cityName || "Your Area";
+  const lowerCity = city.toLowerCase();
+  if (lowerCity.includes("isolated") || lowerCity.includes("ocean") || lowerCity.includes("zero")) {
+    return [];
+  }
   const offsets = [
     { 
       name: `${city} Central Transit Hub – Women's Restroom`, 
