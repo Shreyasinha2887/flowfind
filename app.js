@@ -562,84 +562,62 @@
     };
   }
 
-  const RESILIENT_MAP_STYLE = {
+  const OPENSTREETMAP_STYLE = {
     version: 8,
     sources: {
-      'esri-world-streets': {
+      'osm-tiles': {
         type: 'raster',
         tiles: [
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+          'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
         ],
         tileSize: 256,
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, TomTom'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+        maxzoom: 19
       }
     },
     layers: [{
-      id: 'esri-world-streets-layer',
+      id: 'osm-tiles-layer',
       type: 'raster',
-      source: 'esri-world-streets',
+      source: 'osm-tiles',
       minzoom: 0,
       maxzoom: 19
     }]
   };
 
-  // --- MAPBOX GL JS INITIALIZATION ---
+  const RESILIENT_MAP_STYLE = OPENSTREETMAP_STYLE;
+
+  // --- MAPLIBRE GL JS / OPENSTREETMAP INITIALIZATION ---
   function initMapboxMap() {
     const mapContainer = document.getElementById('mapbox-map');
     if (!mapContainer || state.map) return;
 
     const center = state.activeSearchCenter || state.userLocation || { lat: 20.2682, lng: 85.8436 };
-    const hasCustomMapboxToken = Boolean(
-      state.mapboxToken && 
-      state.mapboxToken.startsWith('pk.') && 
-      !state.mapboxToken.includes('demo_token_fallback')
-    );
 
     try {
       if (typeof mapboxgl === 'undefined') {
-        throw new Error("Mapbox GL library not loaded yet");
+        throw new Error("MapLibre GL library not loaded yet");
       }
 
-      mapboxgl.accessToken = state.mapboxToken;
-
-      // Use standard Mapbox Streets vector style if custom valid token exists, otherwise start with high-performance Carto Voyager style
-      const initialStyle = hasCustomMapboxToken ? 'mapbox://styles/mapbox/streets-v12' : RESILIENT_MAP_STYLE;
-
+      // Initialize map directly with public OpenStreetMap raster tiles (Zero Token Required)
       state.map = new mapboxgl.Map({
         container: 'mapbox-map',
-        style: initialStyle,
+        style: OPENSTREETMAP_STYLE,
         center: [center.lng, center.lat],
         zoom: 14.2
       });
 
-      // Add Mapbox navigation controls (zoom in/out, compass) to top-right
+      // Add Mapbox/MapLibre navigation controls (zoom in/out, compass) to top-right
       try {
         state.map.addControl(new mapboxgl.NavigationControl({ showCompass: true }), 'top-right');
       } catch (e) {
         // Safe fallback in test environments
       }
 
-      // Handle Mapbox authorization or style errors gracefully with resilient raster fallback
+      // Handle Mapbox / MapLibre events gracefully
       state.map.on('error', (e) => {
         const errObj = e && (e.error || e);
         const errMsg = String((errObj && (errObj.message || errObj.toString())) || '');
-        const status = (errObj && errObj.status) || (e && e.status);
-        const isAuthOrStyleError = status === 401 || status === 403 || status === 404 || 
-                                   errMsg.toLowerCase().includes('unauthorized') || 
-                                   errMsg.toLowerCase().includes('forbidden') || 
-                                   errMsg.toLowerCase().includes('style') || 
-                                   errMsg.toLowerCase().includes('token') ||
-                                   errMsg.toLowerCase().includes('failed to fetch');
-
-        if (!state.fallbackStyleLoaded && isAuthOrStyleError) {
-          state.fallbackStyleLoaded = true;
-          console.warn("Mapbox style/token error caught, loading resilient open map style:", errMsg);
-          try {
-            state.map.setStyle(RESILIENT_MAP_STYLE);
-          } catch (styleErr) {
-            console.warn("Error setting fallback style", styleErr);
-          }
-        }
+        console.warn("Map event error:", errMsg);
       });
 
       state.map.on('load', () => {
