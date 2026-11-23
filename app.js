@@ -565,24 +565,21 @@
   const RESILIENT_MAP_STYLE = {
     version: 8,
     sources: {
-      'carto-voyager': {
+      'esri-world-streets': {
         type: 'raster',
         tiles: [
-          'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-          'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-          'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-          'https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
         ],
         tileSize: 256,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank">CARTO</a>'
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, TomTom'
       }
     },
     layers: [{
-      id: 'carto-voyager-layer',
+      id: 'esri-world-streets-layer',
       type: 'raster',
-      source: 'carto-voyager',
+      source: 'esri-world-streets',
       minzoom: 0,
-      maxzoom: 20
+      maxzoom: 19
     }]
   };
 
@@ -732,7 +729,29 @@
       let pinColorClass = 'pin-default';
       let iconEmoji = '🚻';
 
-      if (fac.pads_available) {
+      const isGovPod = f.is_gov_pod || (
+        (f.name && (f.name.toLowerCase().includes('pod') || 
+                    f.name.toLowerCase().includes('government') ||
+                    f.name.toLowerCase().includes('municipal') ||
+                    f.name.toLowerCase().includes('dhh') ||
+                    f.name.toLowerCase().includes('chc') ||
+                    f.name.toLowerCase().includes('hospital') ||
+                    f.name.toLowerCase().includes('railway') ||
+                    f.name.toLowerCase().includes('health post') ||
+                    f.name.toLowerCase().includes('maternal') ||
+                    f.name.toLowerCase().includes('comfort station') ||
+                    f.name.toLowerCase().includes('civic'))) ||
+        (f.category && (f.category.toLowerCase().includes('pod') || 
+                        f.category.toLowerCase().includes('gov') || 
+                        f.category.toLowerCase().includes('civic') || 
+                        f.category.toLowerCase().includes('hospital') || 
+                        f.category.toLowerCase().includes('transit')))
+      ) && fac.pads_available && fac.changing_space;
+
+      if (isGovPod) {
+        pinColorClass = 'pin-gov-pod'; // Navy with Rose Gold / Pink border
+        iconEmoji = '🏛️';
+      } else if (fac.pads_available) {
         pinColorClass = 'pin-pad'; // Pink
         iconEmoji = '🩸';
       } else if (fac.changing_space) {
@@ -771,6 +790,8 @@
               ${f.isOpenNow ? 'Open now' : 'Closed'}
             </span>
           </div>
+
+          ${isGovPod ? `<div class="mb-1.5"><span class="text-[10px] bg-[#0F1F38] text-pink-200 font-bold px-2 py-0.5 rounded-full border border-pink-400">🏛️ Gov Hygiene Pod</span></div>` : ''}
 
           <h4 class="font-bold text-sm text-[#0F1F38] line-clamp-1 mb-1">${f.name}</h4>
           <p class="text-xs text-slate-500 line-clamp-1 mb-2">${f.address}</p>
@@ -1320,18 +1341,15 @@
         if (requestId !== state.currentRouteRequestId) return;
 
         console.warn("Directions geolocation error", err);
-        if (err.code === err.PERMISSION_DENIED) {
-          showToast("Location permission is required to calculate directions. Please enable location access and try again.", "error");
+        const fallbackLoc = state.userLocation || state.activeSearchCenter;
+        if (fallbackLoc) {
+          showToast("Using current map location for route navigation", "info");
+          calculateAndDisplayRoute(fallbackLoc.lat, fallbackLoc.lng, facility, requestId);
         } else {
-          // If actual GPS is unavailable but we have an active search location, use that with fallback
-          if (state.activeSearchCenter) {
-            calculateAndDisplayRoute(state.activeSearchCenter.lat, state.activeSearchCenter.lng, facility, requestId);
-          } else {
-            showToast("Unable to detect your current location. Please check your device location settings.", "error");
-          }
+          showToast("Location permission is required to calculate directions. Please enable location access and try again.", "error");
         }
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 3000, maximumAge: 30000 }
     );
   }
 
@@ -2341,6 +2359,17 @@
     // Initialize map on next frame
     setTimeout(() => {
       initMapboxMap();
+
+      // Support automated end-to-end verification via query parameter
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const testRouteId = urlParams.get('test_route');
+        if (testRouteId) {
+          setTimeout(() => {
+            getDirections(testRouteId);
+          }, 1200);
+        }
+      } catch (e) {}
     }, 200);
   }
 

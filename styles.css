@@ -37,7 +37,8 @@ h1, h2, h3, h4, .brand-font {
   bottom: 0;
 }
 
-.mapboxgl-popup-content {
+.mapboxgl-popup-content,
+.maplibregl-popup-content {
   padding: 0 !important;
   border-radius: 16px !important;
   box-shadow: 0 10px 25px -5px rgba(15, 31, 56, 0.2), 0 8px 10px -6px rgba(15, 31, 56, 0.1) !important;
@@ -46,7 +47,8 @@ h1, h2, h3, h4, .brand-font {
   font-family: 'Inter', sans-serif !important;
 }
 
-.mapboxgl-popup-close-button {
+.mapboxgl-popup-close-button,
+.maplibregl-popup-close-button {
   padding: 6px 10px !important;
   color: #64748B !important;
   font-size: 16px !important;
@@ -111,6 +113,11 @@ h1, h2, h3, h4, .brand-font {
 }
 
 /* Pin Color Schemes */
+.pin-gov-pod {
+  background: linear-gradient(135deg, #0F1F38 0%, #1A3258 100%);
+  border: 2.5px solid #F58DB5 !important;
+  box-shadow: 0 4px 14px rgba(15, 31, 56, 0.4);
+}
 .pin-pad {
   background-color: #C94C7A; /* Pink */
 }

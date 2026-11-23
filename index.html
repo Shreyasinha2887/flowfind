@@ -33,9 +33,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- Mapbox GL JS & CSS -->
-  <link href="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.css" rel="stylesheet">
-  <script src="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.js"></script>
+  <!-- MapBasemap: MapLibre GL JS & CSS (Full WebGL Street Basemap, Zero-Token) -->
+  <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+  <script>
+    if (typeof maplibregl !== 'undefined') {
+      window.mapboxgl = maplibregl;
+    }
+  </script>
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -375,7 +380,8 @@
 
       <!-- Map Legend (Bottom Left) -->
       <div class="absolute bottom-6 left-4 z-20 bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl border border-slate-200 shadow-md text-[11px] text-slate-700 hidden sm:block">
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#0F1F38] border border-[#F58DB5]"></span> Gov Pod</span>
           <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#C94C7A]"></span> Pads</span>
           <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#8B5CF6]"></span> Changing</span>
           <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#0284C7]"></span> Water</span>
