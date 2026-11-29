@@ -301,3 +301,59 @@ h1, h2, h3, h4, .brand-font {
   background-color: #F8FAFC;
 }
 
+/* Route Directional Arrows Along Polyline */
+.route-arrow-marker {
+  pointer-events: none;
+  z-index: 50;
+}
+.route-arrow-bubble {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #0F1F38;
+  border: 1.5px solid #F58DB5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(15, 31, 56, 0.4);
+  transition: transform 0.2s ease;
+}
+
+/* Route Start Marker */
+.mapbox-start-marker {
+  cursor: pointer;
+  z-index: 100;
+}
+.start-pin-bubble {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.start-pin-core {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: #2563EB;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  z-index: 2;
+}
+.start-pin-pulse {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: rgba(37, 99, 235, 0.4);
+  animation: user-pulse 1.8s cubic-bezier(0.455, 0.03, 0.515, 0.955) infinite;
+  z-index: 1;
+}
+
+/* Next Maneuver HUD (Google Maps style) */
+#route-next-maneuver-hud {
+  box-shadow: 0 16px 36px -4px rgba(15, 31, 56, 0.35), 0 6px 16px -2px rgba(15, 31, 56, 0.2);
+}
+
+

@@ -39,6 +39,8 @@
     markers: [],
     userMarker: null,
     destinationMarker: null,
+    routeStartMarker: null,
+    routeArrowMarkers: [],
     mapboxToken: (function() {
       try {
         const urlP = typeof window !== 'undefined' && window.location ? new URLSearchParams(window.location.search) : null;
@@ -1437,6 +1439,97 @@
     renderRouteInfoPanel();
   }
 
+  function computeBearing(lng1, lat1, lng2, lat2) {
+    const rad = Math.PI / 180;
+    const dLng = (lng2 - lng1) * rad;
+    const lat1R = lat1 * rad;
+    const lat2R = lat2 * rad;
+    const y = Math.sin(dLng) * Math.cos(lat2R);
+    const x = Math.cos(lat1R) * Math.sin(lat2R) - Math.sin(lat1R) * Math.cos(lat2R) * Math.cos(dLng);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+
+  function renderDirectionalArrows(coordinates) {
+    if (!state.map || !coordinates || coordinates.length < 2) return;
+    
+    // Clear any previous arrow markers
+    if (state.routeArrowMarkers && state.routeArrowMarkers.length > 0) {
+      state.routeArrowMarkers.forEach(m => m.remove());
+    }
+    state.routeArrowMarkers = [];
+
+    // Calculate total route distance
+    let totalLineDistance = 0;
+    for (let i = 0; i < coordinates.length - 1; i++) {
+      const p1 = coordinates[i];
+      const p2 = coordinates[i + 1];
+      totalLineDistance += calculateHaversineDistance(p1[1], p1[0], p2[1], p2[0]);
+    }
+
+    // Target between 4 and 9 arrows along the route
+    const targetSpacing = Math.max(70, Math.min(250, totalLineDistance / 6));
+    let accumulatedDist = 0;
+
+    for (let i = 0; i < coordinates.length - 1; i++) {
+      const p1 = coordinates[i];
+      const p2 = coordinates[i + 1];
+      const segDist = calculateHaversineDistance(p1[1], p1[0], p2[1], p2[0]);
+      accumulatedDist += segDist;
+
+      if (accumulatedDist >= targetSpacing && i < coordinates.length - 1) {
+        accumulatedDist = 0;
+        const bearing = computeBearing(p1[0], p1[1], p2[0], p2[1]);
+        const midLng = (p1[0] + p2[0]) / 2;
+        const midLat = (p1[1] + p2[1]) / 2;
+
+        const el = document.createElement('div');
+        el.className = 'route-arrow-marker';
+        el.innerHTML = `
+          <div class="route-arrow-bubble" style="transform: rotate(${Math.round(bearing)}deg)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+              <path d="M5 12h14M12 5l7 7-7 7" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        `;
+
+        const marker = new mapboxgl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([midLng, midLat])
+          .addTo(state.map);
+
+        state.routeArrowMarkers.push(marker);
+      }
+    }
+  }
+
+  function updateRouteStartMarker(startCoords, startName) {
+    if (!state.map) return;
+    if (state.routeStartMarker) {
+      state.routeStartMarker.remove();
+      state.routeStartMarker = null;
+    }
+    if (!startCoords) return;
+
+    const el = document.createElement('div');
+    el.className = 'mapbox-start-marker';
+    el.innerHTML = `
+      <div class="start-pin-bubble" title="Start: ${startName || 'Your Location'}">
+        <div class="start-pin-core"></div>
+        <div class="start-pin-pulse"></div>
+      </div>
+    `;
+
+    state.routeStartMarker = new mapboxgl.Marker({ element: el, anchor: 'center' })
+      .setLngLat(startCoords)
+      .setPopup(
+        new mapboxgl.Popup({ offset: 15 }).setHTML(`
+          <div class="p-2 text-xs font-semibold text-slate-800">
+            🟢 Start: ${startName || 'Your Location'}
+          </div>
+        `)
+      )
+      .addTo(state.map);
+  }
+
   function updateDestinationMarker(destCoords, facilityName) {
     if (!state.map) return;
     if (state.destinationMarker) {
@@ -1463,6 +1556,34 @@
         `)
       )
       .addTo(state.map);
+  }
+
+  function recenterActiveRoute() {
+    if (!state.map || !state.activeRoute) return;
+    const coords = state.activeRoute.geometry?.coordinates;
+    if (coords && coords.length > 0) {
+      const bounds = new mapboxgl.LngLatBounds(state.activeRoute.startCoords, state.activeRoute.startCoords);
+      coords.forEach(c => {
+        if (Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])) {
+          bounds.extend(c);
+        }
+      });
+      bounds.extend(state.activeRoute.destCoords);
+
+      const container = state.map.getContainer();
+      const cWidth = (container && container.clientWidth) ? container.clientWidth : (window.innerWidth || 400);
+      const cHeight = (container && container.clientHeight) ? container.clientHeight : (window.innerHeight || 500);
+
+      const padTop = Math.min(160, Math.max(60, Math.floor(cHeight * 0.22)));
+      const padBottom = Math.min(80, Math.max(35, Math.floor(cHeight * 0.12)));
+      const padHoriz = Math.min(80, Math.max(35, Math.floor(cWidth * 0.12)));
+
+      state.map.fitBounds(bounds, {
+        padding: { top: padTop, bottom: padBottom, left: padHoriz, right: padHoriz },
+        maxZoom: 16,
+        duration: 600
+      });
+    }
   }
 
   function renderRouteOnMap(geometry, startCoords, destCoords, requestId) {
@@ -1536,38 +1657,17 @@
         });
       }
 
-      // 4. Update destination marker
+      // 4. Update Prominent Starting Location Marker
+      updateRouteStartMarker(startCoords, state.activeRoute.startName);
+
+      // 5. Update Destination Marker
       updateDestinationMarker(destCoords, state.activeRoute.facilityName);
 
-      // 5. Fit map viewport so user, destination, and entire route are visible with safe dynamic padding
-      const coords = geometry.coordinates;
-      if (coords && coords.length > 0) {
-        const bounds = new mapboxgl.LngLatBounds(startCoords, startCoords);
-        coords.forEach(c => {
-          if (Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])) {
-            bounds.extend(c);
-          }
-        });
+      // 6. Draw Directional Arrows along the route line
+      renderDirectionalArrows(geometry.coordinates);
 
-        if (Array.isArray(destCoords) && Number.isFinite(destCoords[0]) && Number.isFinite(destCoords[1])) {
-          bounds.extend(destCoords);
-        }
-
-        const container = state.map.getContainer();
-        const cWidth = (container && container.clientWidth) ? container.clientWidth : (window.innerWidth || 400);
-        const cHeight = (container && container.clientHeight) ? container.clientHeight : (window.innerHeight || 500);
-
-        // Safe padding calculation: never exceeds container bounds to avoid NaN zoom
-        const padTop = Math.min(180, Math.max(30, Math.floor(cHeight * 0.28)));
-        const padBottom = Math.min(70, Math.max(25, Math.floor(cHeight * 0.12)));
-        const padHoriz = Math.min(60, Math.max(20, Math.floor(cWidth * 0.1)));
-
-        state.map.fitBounds(bounds, {
-          padding: { top: padTop, bottom: padBottom, left: padHoriz, right: padHoriz },
-          maxZoom: 16,
-          duration: 700
-        });
-      }
+      // 7. Fit map viewport so user, destination, and entire route are visible with safe dynamic padding
+      recenterActiveRoute();
     } catch (err) {
       console.warn("Error rendering route on map", err);
     }
@@ -1594,6 +1694,16 @@
       state.destinationMarker.remove();
       state.destinationMarker = null;
     }
+
+    if (state.routeStartMarker) {
+      state.routeStartMarker.remove();
+      state.routeStartMarker = null;
+    }
+
+    if (state.routeArrowMarkers && state.routeArrowMarkers.length > 0) {
+      state.routeArrowMarkers.forEach(m => m.remove());
+      state.routeArrowMarkers = [];
+    }
   }
 
   function clearDirectionsRoute() {
@@ -1609,18 +1719,21 @@
     // 2. Clear route state
     state.activeRoute = null;
 
-    // 3. Remove Mapbox route line, casing layers, and destination marker
+    // 3. Remove Mapbox route line, casing layers, directional arrows, and markers
     clearRouteLayersOnly();
 
-    // 4. Immediately hide route panel
+    // 4. Immediately hide navigation sidebar panel and top HUD
     const panel = document.getElementById('route-info-panel');
-    if (panel) panel.classList.add('hidden');
-
-    // 5. Restore floating needs filter
+    const hud = document.getElementById('route-next-maneuver-hud');
+    const placesView = document.getElementById('sidebar-places-view');
     const needsCard = document.getElementById('floating-needs-card');
+
+    if (panel) panel.classList.add('hidden');
+    if (hud) hud.classList.add('hidden');
+    if (placesView) placesView.classList.remove('hidden');
     if (needsCard) needsCard.classList.remove('hidden');
 
-    // 6. Recenter map smoothly back on user or search center and sync with radius bounds
+    // 5. Recenter map smoothly back on user or search center and sync with radius bounds
     if (state.map) {
       state.map.resize();
       syncMapViewportWithRadius();
@@ -1747,11 +1860,15 @@
   function renderRouteInfoPanel() {
     const route = state.activeRoute;
     const panel = document.getElementById('route-info-panel');
+    const hud = document.getElementById('route-next-maneuver-hud');
+    const placesView = document.getElementById('sidebar-places-view');
     const needsCard = document.getElementById('floating-needs-card');
     if (!route || !panel) return;
 
-    // Hide needs card so they don't overlap on mobile/desktop
+    // Switch left sidebar from Places View to Navigation View
+    if (placesView) placesView.classList.add('hidden');
     if (needsCard) needsCard.classList.add('hidden');
+    panel.classList.remove('hidden');
 
     // Starting location & Destination
     const startEl = document.getElementById('route-start-label');
@@ -1815,7 +1932,33 @@
       }
     }
 
-    panel.classList.remove('hidden');
+    // Populate and show compact next-maneuver HUD on the map
+    if (hud) {
+      const hudIconEl = document.getElementById('hud-maneuver-icon');
+      const hudDistEl = document.getElementById('hud-maneuver-distance');
+      const hudTextEl = document.getElementById('hud-maneuver-text');
+      const hudModeEl = document.getElementById('hud-travel-mode-badge');
+
+      const nextStep = rawSteps.length > 1 ? rawSteps[1] : (rawSteps[0] || null);
+
+      if (nextStep) {
+        const nextFormatted = formatNavigationStep(nextStep, 1, rawSteps.length, route.facilityName, route.travelMode);
+        if (hudIconEl) hudIconEl.textContent = nextFormatted.icon || '↑';
+        if (hudDistEl) hudDistEl.textContent = nextFormatted.distance ? `In ${nextFormatted.distance}` : 'Upcoming';
+        if (hudTextEl) hudTextEl.textContent = nextFormatted.instruction || `Head to ${route.facilityName}`;
+      } else {
+        if (hudIconEl) hudIconEl.textContent = '🏁';
+        if (hudDistEl) hudDistEl.textContent = `${km} km`;
+        if (hudTextEl) hudTextEl.textContent = `Head to ${route.facilityName}`;
+      }
+
+      if (hudModeEl) {
+        hudModeEl.textContent = route.travelMode === 'walking' ? '🚶 Walking' : '🚗 Driving';
+      }
+
+      hud.classList.remove('hidden');
+    }
+
     if (window.lucide) lucide.createIcons();
     if (state.map) {
       setTimeout(() => { if (state.map) state.map.resize(); }, 50);
@@ -2213,7 +2356,10 @@
     const mapCenterBtn = document.getElementById('map-recenter-btn');
     if (mapCenterBtn) {
       mapCenterBtn.addEventListener('click', () => {
-        if (state.userLocation && state.map) {
+        if (state.activeRoute) {
+          recenterActiveRoute();
+          showToast("Reframed active route view", "info");
+        } else if (state.userLocation && state.map) {
           state.map.flyTo({ center: [state.userLocation.lng, state.userLocation.lat], zoom: 15 });
         } else {
           requestUserLocation();
@@ -2360,6 +2506,7 @@
     closeFacilityDetails,
     getDirections,
     clearDirectionsRoute,
+    recenterActiveRoute,
     switchTravelMode,
     toggleRouteSteps,
     verifyPlace,

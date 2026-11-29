@@ -46,7 +46,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
 
   <!-- FlowFind Stylesheet -->
-  <link rel="stylesheet" href="styles.css?v=4.0.0" />
+  <link rel="stylesheet" href="styles.css?v=5.0.0" />
 </head>
 <body class="bg-[#F8FAFC] text-slate-900 min-h-screen flex flex-col antialiased selection:bg-[#F58DB5] selection:text-[#0F1F38]">
 
@@ -145,181 +145,181 @@
   <main class="flex-1 flex flex-col lg:flex-row relative min-h-[calc(100vh-112px)] lg:h-[calc(100vh-112px)] overflow-hidden">
     
     <!-- LEFT: Nearby Facilities List Drawer (35-38% width on desktop) -->
-    <section class="w-full lg:w-[38%] xl:w-[35%] bg-[#F8FAFC] border-r border-slate-200 flex flex-col order-2 lg:order-1 h-[55vh] lg:h-full overflow-y-auto p-4 z-20 shrink-0">
+    <!-- LEFT: Nearby Facilities List Drawer (35-38% width on desktop) -->
+    <section id="sidebar-drawer" class="w-full lg:w-[38%] xl:w-[35%] bg-[#F8FAFC] border-r border-slate-200 flex flex-col order-2 lg:order-1 h-[55vh] lg:h-full overflow-y-auto p-4 z-20 shrink-0">
       
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="font-bold text-sm text-[#0F1F38] flex items-center gap-1.5" id="search-area-label">
-          Nearby Menstrual Hygiene Points
-        </h2>
-        <span class="text-[11px] text-slate-500">Sorted by distance</span>
-      </div>
-
-      <!-- AI Need Assistant Recommendation Banner -->
-      <div id="ai-assistant-banner" class="hidden mb-3 bg-gradient-to-r from-pink-50 via-rose-50 to-purple-50 rounded-2xl border border-pink-200/90 p-3.5 shadow-sm animate-fade-in">
-        <div class="flex items-start gap-2.5">
-          <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-[#F58DB5] to-[#C94C7A] text-white flex items-center justify-center shrink-0 text-xs shadow-sm font-bold">
-            ✨
-          </div>
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between gap-1 mb-1">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-[#C94C7A] flex items-center gap-1">
-                AI Need Assistant Match
-              </span>
-              <span id="ai-match-badge" class="text-[10px] bg-white/90 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-pink-200">
-                Top Recommendation
-              </span>
-            </div>
-            <p id="ai-assistant-summary-text" class="text-xs text-slate-800 leading-relaxed font-medium">
-              <!-- Injected by app.js -->
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <!-- ======================================================== -->
-      <!-- AI NEED ASSISTANT: COMPACT & COLLAPSIBLE IN LEFT SIDEBAR -->
-      <!-- ======================================================== -->
-      <div id="floating-needs-card" class="mb-3.5 bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-3.5 shadow-sm transition-all duration-200">
-        
-        <!-- Header: Title, Smart Triage Badge, Clear All, Collapse Toggle -->
-        <div class="flex items-center justify-between gap-1.5 mb-2">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <span class="w-6 h-6 rounded-lg bg-gradient-to-br from-[#F58DB5] to-[#C94C7A] text-white flex items-center justify-center text-xs shadow-sm font-bold shrink-0">✨</span>
-            <div class="flex items-center gap-1 min-w-0">
-              <h3 class="font-extrabold text-xs text-[#0F1F38] tracking-tight truncate">AI Need Assistant</h3>
-              <span class="text-[9px] uppercase tracking-wider font-bold bg-pink-100 text-[#C94C7A] px-1.5 py-0.5 rounded-full shrink-0">Smart Triage</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button id="clear-needs-btn" class="text-[11px] text-slate-400 hover:text-rose-600 transition font-medium px-1">
-              Clear
-            </button>
-            <button type="button" id="toggle-needs-collapse-btn" 
-              class="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition flex items-center gap-0.5"
-              title="Collapse/Expand AI Assistant">
-              <i data-lucide="chevron-up" id="toggle-needs-collapse-icon" class="w-3.5 h-3.5"></i>
-            </button>
-          </div>
+      <!-- DEFAULT PLACES LIST VIEW (Visible when not actively navigating) -->
+      <div id="sidebar-places-view" class="space-y-3">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="font-bold text-sm text-[#0F1F38] flex items-center gap-1.5" id="search-area-label">
+            Nearby Menstrual Hygiene Points
+          </h2>
+          <span class="text-[11px] text-slate-500">Sorted by distance</span>
         </div>
 
-        <!-- Collapsible Content -->
-        <div id="needs-assistant-collapsible-content">
-          <!-- Natural Language AI Need Search Bar -->
-          <form id="ai-assistant-form" class="flex items-center gap-1.5 mb-2.5">
-            <div class="relative flex-1">
-              <input type="text" id="ai-assistant-input"
-                placeholder="Tell AI what you need (e.g. 'clean changing room', 'free pads')..."
-                class="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#C94C7A] focus:bg-white transition" />
-              <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#C94C7A]"></i>
+        <!-- AI Need Assistant Recommendation Banner -->
+        <div id="ai-assistant-banner" class="hidden mb-3 bg-gradient-to-r from-pink-50 via-rose-50 to-purple-50 rounded-2xl border border-pink-200/90 p-3.5 shadow-sm animate-fade-in">
+          <div class="flex items-start gap-2.5">
+            <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-[#F58DB5] to-[#C94C7A] text-white flex items-center justify-center shrink-0 text-xs shadow-sm font-bold">
+              ✨
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[#C94C7A] flex items-center gap-1">
+                  AI Need Assistant Match
+                </span>
+                <span id="ai-match-badge" class="text-[10px] bg-white/90 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-pink-200">
+                  Top Recommendation
+                </span>
               </div>
-              <button type="button" id="ai-assistant-clear-input-btn" class="absolute inset-y-0 right-0 pr-2 flex items-center text-slate-400 hover:text-slate-600 hidden">
-                <i data-lucide="x" class="w-3 h-3"></i>
+              <p id="ai-assistant-summary-text" class="text-xs text-slate-800 leading-relaxed font-medium">
+                <!-- Injected by app.js -->
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ======================================================== -->
+        <!-- AI NEED ASSISTANT: COMPACT & COLLAPSIBLE IN LEFT SIDEBAR -->
+        <!-- ======================================================== -->
+        <div id="floating-needs-card" class="mb-3.5 bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-3.5 shadow-sm transition-all duration-200">
+          
+          <!-- Header: Title, Smart Triage Badge, Clear All, Collapse Toggle -->
+          <div class="flex items-center justify-between gap-1.5 mb-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-6 h-6 rounded-lg bg-gradient-to-br from-[#F58DB5] to-[#C94C7A] text-white flex items-center justify-center text-xs shadow-sm font-bold shrink-0">✨</span>
+              <div class="flex items-center gap-1 min-w-0">
+                <h3 class="font-extrabold text-xs text-[#0F1F38] tracking-tight truncate">AI Need Assistant</h3>
+                <span class="text-[9px] uppercase tracking-wider font-bold bg-pink-100 text-[#C94C7A] px-1.5 py-0.5 rounded-full shrink-0">Smart Triage</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="clear-needs-btn" class="text-[11px] text-slate-400 hover:text-rose-600 transition font-medium px-1">
+                Clear
+              </button>
+              <button type="button" id="toggle-needs-collapse-btn" 
+                class="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition flex items-center gap-0.5"
+                title="Collapse/Expand AI Assistant">
+                <i data-lucide="chevron-up" id="toggle-needs-collapse-icon" class="w-3.5 h-3.5"></i>
               </button>
             </div>
-            <button type="submit" id="ai-assistant-submit-btn"
-              class="px-3 py-1.5 bg-[#0F1F38] hover:bg-[#1A3258] text-white rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm shrink-0">
-              <span>Find</span>
-              <i data-lucide="arrow-right" class="w-3 h-3"></i>
-            </button>
-          </form>
-
-          <!-- Selectable Requirement Chips: Multi-select support with AND filtering -->
-          <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            <!-- 🩸 Pad -->
-            <button data-need="pads" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
-              <span class="chip-icon-box w-5 h-5 rounded-md bg-pink-100 flex items-center justify-center text-xs">🩸</span>
-              <span>Pads</span>
-            </button>
-
-            <!-- 🚻 Changing Space -->
-            <button data-need="changing" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
-              <span class="chip-icon-box w-5 h-5 rounded-md bg-purple-100 flex items-center justify-center text-xs">🚻</span>
-              <span>Changing Space</span>
-            </button>
-
-            <!-- 💧 Water -->
-            <button data-need="water" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
-              <span class="chip-icon-box w-5 h-5 rounded-md bg-blue-100 flex items-center justify-center text-xs">💧</span>
-              <span>Water</span>
-            </button>
-
-            <!-- 🗑️ Disposal -->
-            <button data-need="disposal" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
-              <span class="chip-icon-box w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center text-xs">🗑️</span>
-              <span>Disposal</span>
-            </button>
-
-            <!-- 🧼 Handwash -->
-            <button data-need="handwash" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
-              <span class="chip-icon-box w-5 h-5 rounded-md bg-teal-100 flex items-center justify-center text-xs">🧼</span>
-              <span>Handwash</span>
-            </button>
           </div>
-        </div>
 
-      </div>
+          <!-- Collapsible Content -->
+          <div id="needs-assistant-collapsible-content">
+            <!-- Natural Language AI Need Search Bar -->
+            <form id="ai-assistant-form" class="flex items-center gap-1.5 mb-2.5">
+              <div class="relative flex-1">
+                <input type="text" id="ai-assistant-input"
+                  placeholder="Tell AI what you need (e.g. 'clean changing room', 'free pads')..."
+                  class="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#C94C7A] focus:bg-white transition" />
+                <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#C94C7A]"></i>
+                </div>
+                <button type="button" id="ai-assistant-clear-input-btn" class="absolute inset-y-0 right-0 pr-2 flex items-center text-slate-400 hover:text-slate-600 hidden">
+                  <i data-lucide="x" class="w-3 h-3"></i>
+                </button>
+              </div>
+              <button type="submit" id="ai-assistant-submit-btn"
+                class="px-3 py-1.5 bg-[#0F1F38] hover:bg-[#1A3258] text-white rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm shrink-0">
+                <span>Find</span>
+                <i data-lucide="arrow-right" class="w-3 h-3"></i>
+              </button>
+            </form>
 
-      <!-- Facility Cards Render Container -->
-      <div id="facility-cards-container" class="space-y-3">
-        <!-- Rendered dynamically by app.js -->
-      </div>
+            <!-- Selectable Requirement Chips: Multi-select support with AND filtering -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              <!-- 🩸 Pad -->
+              <button data-need="pads" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+                <span class="chip-icon-box w-5 h-5 rounded-md bg-pink-100 flex items-center justify-center text-xs">🩸</span>
+                <span>Pads</span>
+              </button>
 
-    </section>
+              <!-- 🚻 Changing Space -->
+              <button data-need="changing" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+                <span class="chip-icon-box w-5 h-5 rounded-md bg-purple-100 flex items-center justify-center text-xs">🚻</span>
+                <span>Changing Space</span>
+              </button>
 
-    <!-- RIGHT: Mapbox GL Interactive Map Container (62-65% width on desktop) -->
-    <section class="flex-1 lg:w-[62%] xl:w-[65%] relative order-1 lg:order-2 h-[45vh] sm:h-[50vh] lg:h-full min-h-[380px] w-full overflow-hidden">
-      
-      <!-- Map Canvas -->
-      <div id="mapbox-map"></div>
+              <!-- 💧 Water -->
+              <button data-need="water" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+                <span class="chip-icon-box w-5 h-5 rounded-md bg-blue-100 flex items-center justify-center text-xs">💧</span>
+                <span>Water</span>
+              </button>
 
-      <!-- ======================================================== -->
-      <!-- FLOATING ROUTE INFORMATION CARD (In-App Navigation)      -->
-      <!-- Appears when Get Directions is active                    -->
-      <!-- ======================================================== -->
-      <div id="route-info-panel" class="route-info-card hidden absolute top-4 left-4 right-4 sm:left-6 sm:right-auto sm:max-w-md z-30 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xl animate-fade-in max-h-[85vh] flex flex-col">
-        
-        <!-- Header: Route Title & Close Button -->
-        <div class="flex items-start justify-between gap-3 mb-1.5 shrink-0">
-          <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-[#C94C7A] animate-ping"></span>
-            <div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-[#C94C7A] bg-pink-50 px-2 py-0.5 rounded-full">
-                Active Route
-              </span>
-              <h3 class="font-extrabold text-sm sm:text-base text-[#0F1F38] mt-0.5 line-clamp-1" id="route-destination-title">
-                Route to Facility
-              </h3>
+              <!-- 🗑️ Disposal -->
+              <button data-need="disposal" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+                <span class="chip-icon-box w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center text-xs">🗑️</span>
+                <span>Disposal</span>
+              </button>
+
+              <!-- 🧼 Handwash -->
+              <button data-need="handwash" class="need-chip-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition shrink-0">
+                <span class="chip-icon-box w-5 h-5 rounded-md bg-teal-100 flex items-center justify-center text-xs">🧼</span>
+                <span>Handwash</span>
+              </button>
             </div>
           </div>
+
+        </div>
+
+        <!-- Facility Cards Render Container -->
+        <div id="facility-cards-container" class="space-y-3">
+          <!-- Rendered dynamically by app.js -->
+        </div>
+      </div>
+
+      <!-- ======================================================== -->
+      <!-- IN-APP NAVIGATION DIRECTIONS SIDEBAR PANEL (Google Maps Style) -->
+      <!-- Displayed cleanly in the left sidebar during navigation    -->
+      <!-- ======================================================== -->
+      <div id="route-info-panel" class="route-info-card hidden flex flex-col h-full bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm animate-fade-in">
+        
+        <!-- Header: Back Button & Close CTA -->
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3 shrink-0">
+          <button onclick="window.FlowFind.clearDirectionsRoute()" 
+            class="text-xs font-bold text-[#0F1F38] hover:text-[#C94C7A] flex items-center gap-1.5 py-1.5 px-2.5 -ml-1 rounded-xl hover:bg-slate-50 transition">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Back to facilities</span>
+          </button>
           <button id="close-route-x-btn" onclick="window.FlowFind.clearDirectionsRoute()" 
             class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
             title="Close Route">
-            <i data-lucide="x" class="w-5 h-5"></i>
+            <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
 
-        <!-- Origin & Destination Info -->
-        <div class="space-y-1 mb-2 px-1 text-xs shrink-0">
-          <div class="flex items-center gap-1.5 text-slate-600 truncate">
-            <span class="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0"></span>
-            <span class="truncate">Start: <strong class="text-[#0F1F38]" id="route-start-label">Your Location</strong></span>
+        <!-- Destination Details Box -->
+        <div class="bg-slate-50/80 rounded-xl p-3 border border-slate-200/70 mb-3 shrink-0">
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#C94C7A] animate-pulse"></span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#C94C7A] bg-pink-50 px-2 py-0.5 rounded-full border border-pink-200">
+              Active Navigation
+            </span>
           </div>
-          <div class="flex items-center gap-1.5 text-slate-600 truncate">
-            <span class="w-2.5 h-2.5 rounded-full bg-[#C94C7A] shrink-0"></span>
-            <span class="truncate">End: <strong class="text-[#0F1F38]" id="route-destination-address">Facility Address</strong></span>
+          <h3 class="font-extrabold text-sm sm:text-base text-[#0F1F38] line-clamp-1 mb-2" id="route-destination-title">
+            Route to Facility
+          </h3>
+          <div class="space-y-1.5 text-xs text-slate-600">
+            <div class="flex items-center gap-2 truncate">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0"></span>
+              <span class="truncate">From: <strong class="text-[#0F1F38]" id="route-start-label">Your Location</strong></span>
+            </div>
+            <div class="flex items-center gap-2 truncate">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#C94C7A] shrink-0"></span>
+              <span class="truncate">To: <strong class="text-[#0F1F38]" id="route-destination-address">Facility Address</strong></span>
+            </div>
           </div>
         </div>
 
-        <!-- Metric Summary & Travel Mode Toggle -->
-        <div class="flex items-center justify-between py-2 border-y border-slate-100 my-1.5 shrink-0">
+        <!-- Metric Summary & Travel Mode Switcher -->
+        <div class="flex items-center justify-between py-2.5 px-3 bg-pink-50/60 rounded-xl border border-pink-100 mb-3 shrink-0">
           <div>
             <div class="text-xl sm:text-2xl font-black text-[#0F1F38]" id="route-distance-val">-- km</div>
             <div class="text-xs text-slate-500 font-semibold" id="route-duration-val">Calculating ETA...</div>
           </div>
-
           <!-- Travel Mode Switcher: 🚗 Driving vs 🚶 Walking -->
-          <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1 text-xs">
+          <div class="flex bg-white p-1 rounded-xl border border-slate-200 gap-1 text-xs shadow-sm">
             <button id="mode-driving-btn" onclick="window.FlowFind.switchTravelMode('driving', true)" 
               class="mode-toggle-btn active px-2.5 py-1.5 rounded-lg font-bold bg-[#0F1F38] text-white flex items-center gap-1 transition shadow-sm">
               🚗 Driving
@@ -331,9 +331,9 @@
           </div>
         </div>
 
-        <!-- Turn-by-Turn Navigation Section -->
-        <div class="pt-1.5 mb-2 overflow-hidden flex flex-col flex-1 min-h-0">
-          <div class="flex items-center justify-between mb-1.5 shrink-0">
+        <!-- Turn-by-Turn Navigation Section (Scrollable) -->
+        <div class="flex flex-col flex-1 min-h-0 overflow-hidden mb-3">
+          <div class="flex items-center justify-between mb-2 shrink-0">
             <div class="flex items-center gap-1.5">
               <i data-lucide="milestone" class="w-3.5 h-3.5 text-[#C94C7A]"></i>
               <span class="text-xs font-bold text-[#0F1F38]">Turn-by-Turn Directions</span>
@@ -346,20 +346,69 @@
             </button>
           </div>
 
-          <div id="route-steps-container" class="max-h-48 sm:max-h-56 overflow-y-auto space-y-1.5 pr-1 divide-y divide-slate-100 text-xs">
+          <div id="route-steps-container" class="flex-1 overflow-y-auto space-y-1.5 pr-1 divide-y divide-slate-100 text-xs">
             <!-- Dynamically populated turn-by-turn steps -->
           </div>
         </div>
 
-        <!-- Footer: Close CTA -->
-        <div class="flex items-center justify-end pt-2 border-t border-slate-100 text-xs shrink-0">
+        <!-- Footer Action: Exit Navigation -->
+        <div class="pt-2 border-t border-slate-100 shrink-0">
           <button id="close-route-action-btn" onclick="window.FlowFind.clearDirectionsRoute()" 
-            class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition flex items-center gap-1.5 text-xs">
-            <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
-            <span>Close Route</span>
+            class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition">
+            <i data-lucide="x-circle" class="w-4 h-4 text-slate-500"></i>
+            <span>Exit Navigation</span>
           </button>
         </div>
 
+      </div>
+
+    </section>
+
+    <!-- RIGHT: Mapbox GL Interactive Map Container (62-65% width on desktop) -->
+    <section class="flex-1 lg:w-[62%] xl:w-[65%] relative order-1 lg:order-2 h-[45vh] sm:h-[50vh] lg:h-full min-h-[380px] w-full overflow-hidden">
+      
+      <!-- Map Canvas -->
+      <div id="mapbox-map"></div>
+
+      <!-- ======================================================== -->
+      <!-- COMPACT NEXT-MANEUVER FLOATING HUD (Google Maps Style)   -->
+      <!-- Displays next turn instruction near the top edge of map  -->
+      <!-- ======================================================== -->
+      <div id="route-next-maneuver-hud" class="hidden absolute top-4 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-auto sm:min-w-[340px] sm:max-w-md z-30 bg-[#0F1F38]/95 backdrop-blur-md rounded-2xl border border-white/10 px-4 py-3 shadow-2xl animate-fade-in text-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <!-- Maneuver Direction Icon -->
+          <div id="hud-maneuver-icon-box" class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F58DB5] to-[#C94C7A] text-white flex items-center justify-center text-lg font-black shrink-0 shadow-md">
+            <span id="hud-maneuver-icon">↑</span>
+          </div>
+          <!-- Instruction Text & Distance -->
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="hud-maneuver-distance" class="text-xs font-black uppercase tracking-wider text-pink-300">
+                In 100 m
+              </span>
+              <span class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded text-slate-200 font-semibold" id="hud-travel-mode-badge">
+                🚗 Driving
+              </span>
+            </div>
+            <h4 id="hud-maneuver-text" class="text-sm font-bold text-white truncate leading-snug">
+              Head towards facility
+            </h4>
+          </div>
+        </div>
+
+        <!-- Quick Recenter & Close Controls -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="hud-recenter-btn" onclick="window.FlowFind.recenterActiveRoute()" 
+            class="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-xl transition"
+            title="Recenter Route View">
+            <i data-lucide="scan" class="w-4 h-4"></i>
+          </button>
+          <button id="hud-close-btn" onclick="window.FlowFind.clearDirectionsRoute()" 
+            class="p-2 text-slate-300 hover:text-rose-300 hover:bg-white/10 rounded-xl transition"
+            title="Exit Navigation">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
       </div>
 
       <!-- Map Control Overlays (Zoom In/Out & Recenter) -->
@@ -610,7 +659,7 @@
   <div id="toast-container" class="fixed top-5 right-5 z-[1000] flex flex-col gap-2 pointer-events-auto max-w-sm"></div>
 
   <!-- Scripts -->
-  <script src="data.js?v=4.0.0"></script>
-  <script src="app.js?v=4.0.0"></script>
+  <script src="data.js?v=5.0.0"></script>
+  <script src="app.js?v=5.0.0"></script>
 </body>
 </html>

@@ -3,12 +3,8 @@
  * Validates syntax, verifies tile infrastructure, syncs static outputs, and generates dist/
  */
 
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const fs = require('fs');
+const path = require('path');
 
 console.log("⚡ Building FlowFind Production Bundle...\n");
 
